@@ -42,7 +42,7 @@ function leave(ws) {
   }
 
   const host = room.members.get(room.hostId);
-  if (host) send(host.ws, { type: "peer_disconnected", peer_id: state.peerId });
+  if (host) send(host.ws, { type: "signaling_disconnected", peer_id: state.peerId });
 }
 
 const server = http.createServer((request, response) => {

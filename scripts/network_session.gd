@@ -48,10 +48,10 @@ func _process(delta: float) -> void:
 			_request_sent = true
 			_socket.send_text(JSON.stringify(_signal_request))
 		if _socket.get_ready_state() == WebSocketPeer.STATE_CLOSED and mode in ["host_pending", "client_pending", "host", "client"]:
-			if not _has_active_p2p():
-				_fail("シグナリングサーバーとの接続が切れました。")
-			else:
-				_socket = null
+			_socket = null
+			_prune_unconnected_peers()
+			if not _has_active_p2p(): _fail("シグナリングサーバーとの接続が切れました。")
+			else: _set_status("シグナリング接続が切れました。確立済みのP2P通信は継続します。")
 		while _socket != null and _socket.get_available_packet_count() > 0:
 			var packet := _socket.get_packet()
 			_handle_signaling_message(packet.get_string_from_utf8())
@@ -142,9 +142,8 @@ func _handle_signaling_message(message_text: String) -> void:
 			_set_status("ホストとのP2P接続を確立しています…")
 		"peer_joined":
 			if mode == "host": _create_host_peer(int(message.get("peer_id", 0)))
-		"peer_disconnected":
-			if mode == "host": _drop_peer(int(message.get("peer_id", 0)))
-			else: _set_status("ホストとの接続が切れました。")
+		"signaling_disconnected":
+			if mode == "host": _set_status("参加者のシグナリング接続が終了しました。WebRTC接続を確認しています。")
 		"host_disconnected":
 			if mode == "client": _set_status("ホストが部屋を閉じました。")
 		"signal":
@@ -231,6 +230,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	if mode == "host": _drop_peer(peer_id)
 
 func _drop_peer(peer_id: int) -> void:
+	if not _peer_connections.has(peer_id): return
+	if _rtc_peer != null: _rtc_peer.call("remove_peer", peer_id)
 	_peer_connections.erase(peer_id)
 	_remote_ready.erase(peer_id)
 	_last_sequence.erase(peer_id)
@@ -399,7 +400,18 @@ func _fail_peer(peer_id: int, message: String) -> void:
 	_set_status(message)
 
 func _has_active_p2p() -> bool:
-	return _rtc_peer != null and not _peer_connections.is_empty()
+	if _rtc_peer == null: return false
+	for connection in _peer_connections.values():
+		if connection != null and int(connection.call("get_connection_state")) == 2: return true
+	return false
+
+func _prune_unconnected_peers() -> void:
+	if _rtc_peer == null: return
+	for peer_id in _peer_connections.keys():
+		var connection: Object = _peer_connections[peer_id]
+		if connection == null or int(connection.call("get_connection_state")) != 2:
+			_rtc_peer.call("remove_peer", int(peer_id))
+			_peer_connections.erase(peer_id)
 
 func _set_status(value: String) -> void:
 	status = value
