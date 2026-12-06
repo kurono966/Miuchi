@@ -1,0 +1,118 @@
+extends Control
+
+const BG := Color("#171d20")
+const PANEL := Color("#222b2e")
+const GOLD := Color("#d5b46a")
+const MUTED := Color("#9ea7a5")
+var map_view: MapView
+var info_label: RichTextLabel
+var family_label: RichTextLabel
+var log_label: RichTextLabel
+var county_label: RichTextLabel
+var save_button: Button
+var load_button: Button
+
+func _ready() -> void:
+	_build_ui()
+	GameState.state_changed.connect(_refresh)
+	_refresh()
+
+func _build_ui() -> void:
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	add_child(root)
+	var header := HBoxContainer.new()
+	header.custom_minimum_size.y = 76
+	header.add_theme_constant_override("separation", 16)
+	header.add_theme_stylebox_override("panel", _style("#202729", 0, 18))
+	root.add_child(header)
+	var title := Label.new(); title.text = "  CROWNLANDS  /  THE MARCHES"; title.add_theme_color_override("font_color", GOLD); title.add_theme_font_size_override("font_size", 19); header.add_child(title)
+	var year_label := Label.new(); year_label.name = "YearLabel"; year_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; year_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; year_label.add_theme_color_override("font_color", Color("#e8e1d1")); year_label.add_theme_font_size_override("font_size", 20); header.add_child(year_label)
+	save_button = _button("Save Chronicle"); save_button.pressed.connect(_save); header.add_child(save_button)
+	load_button = _button("Load Chronicle"); load_button.pressed.connect(_load); header.add_child(load_button)
+	var next := _button("Advance Year  ›"); next.add_theme_color_override("font_color", GOLD); next.pressed.connect(GameState.advance_year); header.add_child(next)
+	var body := HBoxContainer.new(); body.size_flags_vertical = Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation", 0); root.add_child(body)
+	var map_frame := PanelContainer.new(); map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_theme_stylebox_override("panel", _style("#293133", 0, 0)); body.add_child(map_frame)
+	map_view = MapView.new(); map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_child(map_view); map_view.county_clicked.connect(_on_county_clicked)
+	var side := VBoxContainer.new(); side.custom_minimum_size.x = 380; side.add_theme_constant_override("separation", 8); side.add_theme_stylebox_override("panel", _style("#202729", 0, 16)); body.add_child(side)
+	var heading := _label("THE REALM", 12, GOLD); side.add_child(heading)
+	county_label = _rich(); county_label.custom_minimum_size.y = 155; side.add_child(county_label)
+	var separator := HSeparator.new(); side.add_child(separator)
+	var ph := _label("YOUR DYNASTY", 12, GOLD); side.add_child(ph)
+	info_label = _rich(); info_label.custom_minimum_size.y = 100; side.add_child(info_label)
+	var family_scroll := ScrollContainer.new(); family_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; side.add_child(family_scroll)
+	family_label = _rich(); family_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; family_scroll.add_child(family_label)
+	var bottom := HBoxContainer.new(); bottom.custom_minimum_size.y = 145; bottom.add_theme_stylebox_override("panel", _style("#1d2426", 0, 14)); root.add_child(bottom)
+	var legend := VBoxContainer.new(); legend.custom_minimum_size.x = 260; legend.add_child(_label("MAP KEY", 12, GOLD)); legend.add_child(_label("◆  Seat of a noble house", 13, Color("#d8d1c0"))); legend.add_child(_label("Border tint shows county owner", 12, MUTED)); legend.add_child(_label("Select a county to inspect it", 12, MUTED)); bottom.add_child(legend)
+	log_label = _rich(); log_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL; bottom.add_child(log_label)
+	var footer := Label.new(); footer.text = "  A CHRONICLE OF HOUSE ASHFORD     •     SINGLE PLAYER     •     AUTOSIMULATED SUCCESSION"; footer.custom_minimum_size.y = 25; footer.add_theme_color_override("font_color", MUTED); footer.add_theme_font_size_override("font_size", 10); root.add_child(footer)
+
+func _refresh() -> void:
+	if not is_node_ready(): return
+	get_node("VBoxContainer/HBoxContainer/YearLabel").text = "The Marches  ·  %d AD" % GameState.year
+	map_view.queue_redraw()
+	var county_id: String = map_view.selected_county if map_view.selected_county != "" else "c1"
+	var c: Dictionary = GameState.counties.get(county_id, {})
+	if not c.is_empty():
+		var holder: Dictionary = GameState.people.get(str(c.holder), {})
+		county_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %s\n%s  ·  %s people\nIncome  %d crowns / year   |   Fort %d\nDevelopment %d" % [c.name, holder.get("name", "Vacant"), GameState.houses.get(holder.get("house", ""), {}).get("name", "No house"), c.site, _number(c.population), c.income, c.fort, c.development]
+	var selected: Dictionary = GameState.people.get(GameState.selected_person, {})
+	if not selected.is_empty():
+		var house: Dictionary = GameState.houses.get(selected.house, {})
+		info_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  Age %d%s\n%s" % [selected.name, house.get("name", ""), selected.age, "  ·  deceased" if not selected.alive else "", selected.traits]
+		family_label.text = _family_text(GameState.selected_person)
+	log_label.text = "[color=#d5b46a]CHRONICLE[/color]     " + "     ·     ".join(GameState.log.slice(0, 3))
+	save_button.text = "Save Chronicle"
+	load_button.disabled = not FileAccess.file_exists(GameState.SAVE_PATH)
+
+func _family_text(id: String) -> String:
+	var p: Dictionary = GameState.people[id]
+	var rows := "[color=#d5b46a]FAMILY TREE[/color]\n"
+	if p.father != "": rows += "Father  ·  %s\n" % _person_name(p.father)
+	if p.mother != "": rows += "Mother  ·  %s\n" % _person_name(p.mother)
+	if p.spouse != "": rows += "Spouse  ·  %s\n" % _person_name(p.spouse)
+	rows += "\n[color=#d5b46a]CHILDREN[/color]\n"
+	for child in p.children:
+		var cp: Dictionary = GameState.people.get(child, {})
+		if not cp.is_empty(): rows += "• %s  ·  %d%s\n" % [cp.name, cp.age, "  (deceased)" if not cp.alive else ""]
+	if p.children.is_empty(): rows += "No children recorded.\n"
+	rows += "\n[color=#d5b46a]SELECT A PERSON[/color]\n"
+	for person_id in GameState.people:
+		var person: Dictionary = GameState.people[person_id]
+		if person.house == p.house:
+			rows += "[url=%s]%s%s[/url]\n" % [person_id, "◆ " if person_id == id else "", person.name + ("  †" if not person.alive else "")]
+	return rows
+
+func _person_name(id: String) -> String:
+	var p: Dictionary = GameState.people.get(id, {})
+	return str(p.get("name", "Unknown")) + ("  †" if not p.get("alive", false) else "")
+
+func _on_county_clicked(id: String) -> void:
+	map_view.selected_county = id; _refresh()
+
+func _save() -> void:
+	if GameState.save_game(): log_label.text = "[color=#d5b46a]Chronicle saved to this PC.[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
+	else: log_label.text = "[color=#e08070]Could not save the chronicle.[/color]"
+
+func _load() -> void:
+	if not GameState.load_game(): log_label.text = "[color=#e08070]No valid saved chronicle was found.[/color]"
+	else: _refresh()
+
+func _button(text: String) -> Button:
+	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); return b
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", color); return l
+
+func _rich() -> RichTextLabel:
+	var r := RichTextLabel.new(); r.bbcode_enabled = true; r.fit_content = true; r.scroll_active = false; r.add_theme_color_override("default_color", Color("#d8d1c0")); r.add_theme_font_size_override("normal_font_size", 13); r.meta_clicked.connect(_on_person_clicked); return r
+
+func _on_person_clicked(meta: Variant) -> void:
+	if GameState.people.has(str(meta)): GameState.selected_person = str(meta); _refresh()
+
+func _style(color: String, border: int, radius: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new(); s.bg_color = Color(color); s.border_width_left = border; s.border_width_right = border; s.border_width_top = border; s.border_width_bottom = border; s.border_color = Color("#68705e"); s.corner_radius_top_left = radius; s.corner_radius_top_right = radius; s.corner_radius_bottom_left = radius; s.corner_radius_bottom_right = radius; s.content_margin_left = 14; s.content_margin_right = 14; s.content_margin_top = 10; s.content_margin_bottom = 10; return s
+
+func _number(n: int) -> String:
+	return "%s" % n
