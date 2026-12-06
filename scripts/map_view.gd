@@ -45,7 +45,8 @@ func _draw() -> void:
 		draw_string(map_font, center + Vector2(-62, 14), "· %s" % str(c.site), HORIZONTAL_ALIGNMENT_CENTER, 124, 9, Color("#d3c7aa"))
 		if str(GameState.houses.get(str(GameState.people.get(str(c.holder), {}).get("house", "")), {}).get("head", "")) == str(c.holder):
 			draw_circle(center + Vector2(0, 27), 4, Color("#f1d487"))
-	draw_string(map_font, Vector2(34, 49), "辺境諸侯領", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e5c982"))
+	var realm_name := str(GameState.realms.get(GameState.current_realm_id, {}).get("name", "王冠の地"))
+	draw_string(map_font, Vector2(34, 49), realm_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e5c982"))
 	draw_string(map_font, Vector2(size.x - 132, size.y - 24), "北 ↑  ·  %d領地" % GameState.counties.size(), HORIZONTAL_ALIGNMENT_RIGHT, 116, 11, Color("#bcb49f"))
 
 func _points(relative: Array, bounds: Rect2) -> PackedVector2Array:

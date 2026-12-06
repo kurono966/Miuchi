@@ -3,9 +3,10 @@ extends Node
 signal state_changed
 
 const SAVE_PATH := "user://crownlands_save.json"
-const PLAYER_HOUSE_ID := "h1"
+const DEFAULT_PLAYER_HOUSE_ID := "h1"
 const DEVELOPMENT_COST := 20
 const MAX_DEVELOPMENT := 10
+const CAMPAIGN_LENGTH_YEARS := 20
 const HOUSE_NAMES := {"h1":"アシュフォード家", "h2":"ウィクリフ家", "h3":"フェンウィック家"}
 const PERSON_NAMES := {"p1":"エドマンド・アシュフォード", "p2":"マティルダ・アシュフォード", "p3":"ロバート・アシュフォード", "p4":"アリス・アシュフォード", "p5":"ヒュー・ウィクリフ", "p6":"エレノア・ウィクリフ", "p7":"トマス・ウィクリフ", "p8":"アグネス・フェンウィック", "p9":"イザベル・フェンウィック"}
 const PERSON_TRAITS := {"p1":"誠実・野心家", "p2":"忍耐強い・博識", "p3":"勇敢・公正", "p4":"機知に富む・慈悲深い", "p5":"慎重・抜け目ない", "p6":"外交的・忍耐強い", "p7":"好奇心旺盛・勇敢", "p8":"野心家・狡猾", "p9":"観察眼・親切"}
@@ -14,6 +15,12 @@ const COUNTY_SITES := {"c1":"領主の城", "c2":"市場町", "c3":"山城", "c4
 const CHILD_GIVEN_NAMES := ["ウィリアム", "エリザベス", "ジョン", "マーガレット", "ヘンリー", "キャサリン", "エドワード", "アン", "リチャード", "ジョーン", "トマス", "セシリー", "ロバート", "エレノア", "ジェフリー", "アリス"]
 var year: int = 1066
 var selected_person: String = "p1"
+var player_house_id: String = DEFAULT_PLAYER_HOUSE_ID
+var current_realm_id: String = "r1"
+var campaign_started: bool = false
+var campaign_status: String = "setup"
+var campaign_start_year: int = 1066
+var realms: Dictionary = {}
 var houses: Dictionary = {}
 var people: Dictionary = {}
 var counties: Dictionary = {}
@@ -24,6 +31,16 @@ func _ready() -> void:
 
 func new_game() -> void:
 	year = 1066
+	player_house_id = DEFAULT_PLAYER_HOUSE_ID
+	current_realm_id = "r1"
+	campaign_started = false
+	campaign_status = "setup"
+	campaign_start_year = year
+	realms = {
+		"r1":{"name":"王冠の辺境領", "house":"h1", "description":"西の街道と農地を押さえる辺境領。国庫に余裕があり、家督をめぐる人材も多い。"},
+		"r2":{"name":"北方諸侯領", "house":"h2", "description":"城壁都市と山城を擁する北方の領国。領地が多く、防衛に優れる。"},
+		"r3":{"name":"フェン湿原領", "house":"h3", "description":"川辺の村と湿原の見張り塔を治める南方領。領地は小さいが、成長の余地が大きい。"}
+	}
 	houses = {
 		"h1": {"name":"アシュフォード家", "color":"#a7433f", "head":"p1", "treasury":45, "personality":"野心家"},
 		"h2": {"name":"ウィクリフ家", "color":"#477c9b", "head":"p5", "treasury":40, "personality":"慎重派"},
@@ -53,10 +70,53 @@ func new_game() -> void:
 	selected_person = "p1"
 	state_changed.emit()
 
+func available_realms() -> Array[String]:
+	var result: Array[String] = []
+	for realm_id in realms: result.append(str(realm_id))
+	result.sort()
+	return result
+
+func lords_for_realm(realm_id: String) -> Array[String]:
+	var result: Array[String] = []
+	if not realms.has(realm_id): return result
+	var house_id := str(realms[realm_id].house)
+	for person_id in people:
+		if people[person_id].alive and str(people[person_id].house) == house_id: result.append(str(person_id))
+	result.sort_custom(func(a, b):
+		if a == b: return false
+		if a == str(houses[house_id].head): return true
+		if b == str(houses[house_id].head): return false
+		if int(people[a].age) == int(people[b].age): return a < b
+		return int(people[a].age) > int(people[b].age)
+	)
+	return result
+
+func start_campaign(realm_id: String, lord_id: String) -> bool:
+	if not realms.has(realm_id) or not people.has(lord_id): return false
+	var house_id := str(realms[realm_id].house)
+	if str(people[lord_id].house) != house_id or not people[lord_id].alive: return false
+	new_game()
+	current_realm_id = realm_id
+	player_house_id = house_id
+	campaign_started = true
+	campaign_status = "active"
+	campaign_start_year = year
+	houses[house_id].head = lord_id
+	for county_id in counties:
+		if house_of(str(counties[county_id].holder)) == house_id: counties[county_id].holder = lord_id
+	selected_person = lord_id
+	people[lord_id].titles.clear()
+	for county_id in counties:
+		if counties[county_id].holder == lord_id: people[lord_id].titles.append(str(counties[county_id].name))
+	log = ["%sで%sを当主に選び、年代記が始まった。" % [realms[realm_id].name, people[lord_id].name], "%d年以内に家系と領地を守り抜こう。" % CAMPAIGN_LENGTH_YEARS]
+	state_changed.emit()
+	return true
+
 func house_of(person_id: String) -> String:
 	return str(people.get(person_id, {}).get("house", ""))
 
 func advance_year() -> void:
+	if not campaign_started or campaign_status != "active": return
 	year += 1
 	_collect_taxes()
 	_run_cpu_actions()
@@ -70,8 +130,23 @@ func advance_year() -> void:
 	for id in deaths: _kill_and_inherit(id)
 	_run_births()
 	log.push_front("%d年。冬の間に%d人が亡くなった。" % [year, deaths.size()])
+	_update_campaign_status()
 	if log.size() > 60: log.resize(60)
 	state_changed.emit()
+
+func _update_campaign_status() -> void:
+	var living_members := 0
+	var owned_counties := 0
+	for person in people.values():
+		if person.alive and str(person.house) == player_house_id: living_members += 1
+	for county in counties.values():
+		if house_of(str(county.holder)) == player_house_id: owned_counties += 1
+	if living_members == 0 or owned_counties == 0:
+		campaign_status = "defeat"
+		log.push_front("一族または領地を失い、年代記はここで途絶えた。")
+	elif year >= campaign_start_year + CAMPAIGN_LENGTH_YEARS:
+		campaign_status = "victory"
+		log.push_front("20年の試練を乗り越えた。一族は領地と家督を守り抜いた。")
 
 func _kill_and_inherit(id: String) -> void:
 	var p: Dictionary = people[id]
@@ -107,11 +182,11 @@ func invest_in_county(county_id: String) -> bool:
 	if not counties.has(county_id): return false
 	var county: Dictionary = counties[county_id]
 	var holder: Dictionary = people.get(str(county.holder), {})
-	if holder.is_empty() or str(holder.get("house", "")) != PLAYER_HOUSE_ID: return false
+	if holder.is_empty() or str(holder.get("house", "")) != player_house_id: return false
 	if int(county.development) >= MAX_DEVELOPMENT: return false
-	var house: Dictionary = houses.get(PLAYER_HOUSE_ID, {})
+	var house: Dictionary = houses.get(player_house_id, {})
 	if int(house.get("treasury", 0)) < DEVELOPMENT_COST: return false
-	_upgrade_county(county_id, PLAYER_HOUSE_ID)
+	_upgrade_county(county_id, player_house_id)
 	state_changed.emit()
 	return true
 
@@ -131,7 +206,7 @@ func _collect_taxes() -> void:
 func _run_cpu_actions() -> void:
 	var cpu_houses: Array[String] = []
 	for house_id in houses:
-		if str(house_id) != PLAYER_HOUSE_ID: cpu_houses.append(str(house_id))
+		if str(house_id) != player_house_id: cpu_houses.append(str(house_id))
 	cpu_houses.sort()
 	for house_id in cpu_houses:
 		if int(houses[house_id].get("treasury", 0)) < DEVELOPMENT_COST: continue
@@ -166,11 +241,11 @@ func marriage_candidates_for(person_id: String) -> Array[String]:
 	if not people.has(person_id): return candidates
 	var proposer: Dictionary = people[person_id]
 	if not proposer.alive or int(proposer.age) < 16 or str(proposer.spouse) != "": return candidates
-	if str(proposer.house) != PLAYER_HOUSE_ID: return candidates
+	if str(proposer.house) != player_house_id: return candidates
 	for candidate_id in people:
 		var candidate: Dictionary = people[candidate_id]
 		if not candidate.alive or int(candidate.age) < 16 or str(candidate.spouse) != "": continue
-		if str(candidate.house) == PLAYER_HOUSE_ID or candidate.sex == proposer.sex: continue
+		if str(candidate.house) == player_house_id or candidate.sex == proposer.sex: continue
 		if absi(int(candidate.age) - int(proposer.age)) > 20: continue
 		candidates.append(str(candidate_id))
 	candidates.sort_custom(func(a, b):
@@ -215,7 +290,7 @@ func _run_cpu_marriages() -> void:
 	var eligible: Array[String] = []
 	for person_id in people:
 		var person: Dictionary = people[person_id]
-		if str(person.house) != PLAYER_HOUSE_ID and person.alive and int(person.age) >= 16 and str(person.spouse) == "":
+		if str(person.house) != player_house_id and person.alive and int(person.age) >= 16 and str(person.spouse) == "":
 			eligible.append(str(person_id))
 	eligible.sort()
 	for i in range(eligible.size()):
@@ -270,7 +345,7 @@ func save_game() -> bool:
 		for point in save_counties[county_id].points:
 			encoded_points.append([point.x, point.y])
 		save_counties[county_id].points = encoded_points
-	var data := {"version":2,"year":year,"houses":houses,"people":people,"counties":save_counties,"log":log,"selected_person":selected_person}
+	var data := {"version":3,"year":year,"houses":houses,"people":people,"counties":save_counties,"log":log,"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null: return false
 	file.store_string(JSON.stringify(data))
@@ -283,6 +358,11 @@ func load_game() -> bool:
 	var parsed = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("people") or not parsed.has("counties"): return false
 	year = int(parsed.get("year", 1066))
+	player_house_id = str(parsed.get("player_house_id", DEFAULT_PLAYER_HOUSE_ID))
+	current_realm_id = str(parsed.get("realm_id", "r1"))
+	campaign_started = bool(parsed.get("campaign_started", true))
+	campaign_status = str(parsed.get("campaign_status", "active"))
+	campaign_start_year = int(parsed.get("campaign_start_year", 1066))
 	houses = parsed.get("houses", {})
 	people = parsed.get("people", {})
 	counties = parsed.get("counties", {})
