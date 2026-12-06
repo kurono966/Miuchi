@@ -7,6 +7,10 @@ var zoom: float = 1.0
 var pan := Vector2.ZERO
 var dragging := false
 var last_mouse := Vector2.ZERO
+var map_font: Font
+
+func _ready() -> void:
+	map_font = load("res://fonts/NotoSansJP-Subset.ttf")
 
 func _draw() -> void:
 	var bounds := Rect2(Vector2(24, 26), size - Vector2(48, 52))
@@ -37,12 +41,12 @@ func _draw() -> void:
 		var c: Dictionary = GameState.counties[id]
 		var pts: Array = pts_by_id[id]
 		var center := _centroid(pts)
-		draw_string(ThemeDB.fallback_font, center + Vector2(-48, -3), str(c.name), HORIZONTAL_ALIGNMENT_CENTER, 96, 13, Color("#f0e8d2"))
-		draw_string(ThemeDB.fallback_font, center + Vector2(-48, 14), "· %s" % str(c.site), HORIZONTAL_ALIGNMENT_CENTER, 96, 9, Color("#d3c7aa"))
+		draw_string(map_font, center + Vector2(-62, -3), str(c.name), HORIZONTAL_ALIGNMENT_CENTER, 124, 13, Color("#f0e8d2"))
+		draw_string(map_font, center + Vector2(-62, 14), "· %s" % str(c.site), HORIZONTAL_ALIGNMENT_CENTER, 124, 9, Color("#d3c7aa"))
 		if str(GameState.houses.get(str(GameState.people.get(str(c.holder), {}).get("house", "")), {}).get("head", "")) == str(c.holder):
 			draw_circle(center + Vector2(0, 27), 4, Color("#f1d487"))
-	draw_string(ThemeDB.fallback_font, Vector2(34, 49), "THE MARCHES", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e5c982"))
-	draw_string(ThemeDB.fallback_font, Vector2(size.x - 116, size.y - 24), "N  ↑   •   %d counties" % GameState.counties.size(), HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color("#bcb49f"))
+	draw_string(map_font, Vector2(34, 49), "辺境諸侯領", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e5c982"))
+	draw_string(map_font, Vector2(size.x - 132, size.y - 24), "北 ↑  ·  %d領地" % GameState.counties.size(), HORIZONTAL_ALIGNMENT_RIGHT, 116, 11, Color("#bcb49f"))
 
 func _points(relative: Array, bounds: Rect2) -> PackedVector2Array:
 	var out := PackedVector2Array()

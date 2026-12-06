@@ -1,26 +1,39 @@
-# Crownlands: The Marches
+# 王冠の地：家督と領地
 
-A Godot 4.x, GDScript-first playable vertical slice for a medieval inheritance and county strategy game.
+Godot 4.x / GDScriptで制作している、中世風の継承・領地経営シミュレーションです。
 
-## Project structure
+## 遊び方
 
-- `scripts/game_state.gd` — deterministic, UI-independent campaign state, yearly simulation, succession, and JSON persistence.
-- `scripts/map_view.gd` — polygon county rendering and map selection/pan/zoom input.
-- `scripts/main.gd` — main map and dynasty interface, composing UI from reusable Godot controls.
-- `scenes/main.tscn` — application entry scene.
+[ブラウザでプレイ](https://kurono966.github.io/Miuchi/)。領地をクリックすると領主と領地の情報が表示されます。プレイヤー家の領地では国庫の金貨を使って開発できます。画面上部の「年を進める」で年貢、NPCの開発、人物の加齢、死亡、相続が順番に進みます。マウスホイールで拡大縮小、ドラッグで地図を移動できます。年代記の保存データはブラウザごとに保存されます。
 
-Campaign data is keyed by stable person, house, and county IDs. County ownership points to a person ID; house color is resolved through the holder's house. Family links are person IDs. The interface reads `GameState` and sends commands such as `advance_year`, `save_game`, and `load_game`.
+## 開発状況
 
-## Run
+- 日本語の画面、人物、家名、領地名、イベントログ
+- 7領地・3家系・9人の固定マップ
+- 年ごとの年貢収入と家ごとの国庫
+- 20金貨を使う領地開発。開発度が1上がり、年収が2金貨増加（上限10）
+- NPC貴族が同じ開発ルールで領地に投資
+- 加齢、年齢による死亡、後継者選定、相続、家系断絶時の再分配
+- 家系情報、地図選択、セーブ・ロード
+- GitHub ActionsによるWeb書き出しとGitHub Pagesへの公開
 
-Open this folder in Godot 4.x and press **F6/F5** (or run the project). Click counties and people, use the mouse wheel to zoom and drag to pan, and use **Advance Year** to age characters and process deaths and inheritance. **Save Chronicle** and **Load Chronicle** use `user://crownlands_save.json`.
+婚姻の申し込み、出産、外交、軍事、マルチプレイは未実装です。家系図は人物詳細内の簡易表示です。
 
-## Browser build and GitHub Pages
+## プロジェクト構成
 
-The `Web` export preset writes to `build/web/index.html`. The GitHub Actions workflow in `.github/workflows/deploy-web.yml` exports with Godot 4.7.1 and publishes the result to GitHub Pages whenever `main` or `master` is updated. Set **Pages → Build and deployment → Source** to **GitHub Actions** in the repository settings. The resulting address will be `https://<owner>.github.io/<repository>/`.
+- `scripts/game_state.gd` — ゲーム状態、年次処理、年貢、開発、NPC行動、相続、セーブ
+- `scripts/main.gd` — 日本語UIと操作
+- `scripts/map_view.gd` — 領地ポリゴンの描画、クリック、ズーム、移動
+- `scenes/main.tscn` — メインシーン
+- `export_presets.cfg` — Web書き出し設定
+- `.github/workflows/deploy-web.yml` — GitHub Pagesへの自動ビルド・公開
 
-## Current scope
+人物・家系・領地は固定IDで管理します。領地の所有者は人物IDで記録し、色はその人物の家系から決まります。ゲーム状態をUIと分け、プレイヤーとNPCが同じ年次処理・開発ルールを使う構成です。
 
-Included: a seven-county fixed map, three houses and nine people, county ownership colors, county/person selection, family links, yearly aging, deterministic age-threshold deaths, heir selection, inheritance, line extinction redistribution, and local save/load.
+## ローカル起動
 
-Not yet included: marriage proposals, births, economy actions, CPU turns, combat, diplomacy, multiplayer networking, and a separate full-screen family-tree canvas. The dynasty panel currently provides a selectable, text-based family view.
+Godot 4.xでこのフォルダーを開き、プロジェクトを実行してください。Web版は `export_presets.cfg` の `Web` プリセットから書き出せます。GitHubの `main` ブランチを更新すると、GitHub ActionsがWeb版を再ビルドして公開します。
+
+## フォント
+
+ブラウザでも日本語を表示するため、Noto Sans JPのゲーム内で使用する文字だけを含むサブセットを同梱しています。ライセンスは `fonts/OFL.txt` を参照してください。
