@@ -15,11 +15,22 @@ var invest_button: Button
 var treasury_label: Label
 var marriage_option: OptionButton
 var marriage_button: Button
-var realm_option: OptionButton
-var lord_option: OptionButton
-var realm_description: RichTextLabel
 var campaign_label: Label
 var advance_button: Button
+var start_map_view: MapView
+var start_county_label: RichTextLabel
+var ruler_name_input: LineEdit
+var house_name_input: LineEdit
+var ruler_sex_option: OptionButton
+var start_county_id := "c1"
+var inheritance_option: OptionButton
+var heir_option: OptionButton
+var diplomacy_target: OptionButton
+var army_label: Label
+var invasion_button: Button
+var move_army_button: Button
+var layer_option: OptionButton
+var event_window: Window
 var game_ui_built := false
 
 func _ready() -> void:
@@ -34,54 +45,47 @@ func _build_start_screen() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var panel := VBoxContainer.new()
-	panel.custom_minimum_size = Vector2(640, 610)
-	panel.add_theme_constant_override("separation", 14)
-	panel.add_theme_stylebox_override("panel", _style("#202729", 1, 18))
-	center.add_child(panel)
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(1180, 790)
+	frame.add_theme_stylebox_override("panel", _style("#202729", 1, 18))
+	center.add_child(frame)
+	var panel := VBoxContainer.new(); panel.add_theme_constant_override("separation", 10); frame.add_child(panel)
 	var title := _label("王冠の地", 34, GOLD); title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(title)
-	var subtitle := _label("家督と領地をめぐる中世年代記", 18, Color("#e8e1d1")); subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(subtitle)
-	var intro := _rich(); intro.custom_minimum_size.y = 86; intro.text = "西暦1066年。三つの領国で諸侯が家督と領地を争っている。\n領国と当主を選び、家系を絶やさず20年の試練を乗り越えよう。"; panel.add_child(intro)
-	panel.add_child(_label("1. 領国を選択", 14, GOLD))
-	realm_option = OptionButton.new(); realm_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL; panel.add_child(realm_option)
-	for realm_id in GameState.available_realms():
-		realm_option.add_item(str(GameState.realms[realm_id].name))
-		realm_option.set_item_metadata(realm_option.item_count - 1, realm_id)
-	realm_option.item_selected.connect(_on_realm_selected)
-	realm_description = _rich(); realm_description.custom_minimum_size.y = 82; panel.add_child(realm_description)
-	panel.add_child(_label("2. 当主となる人物を選択", 14, GOLD))
-	lord_option = OptionButton.new(); lord_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL; panel.add_child(lord_option)
-	var begin := _button("この領主で年代記を始める"); begin.size_flags_horizontal = Control.SIZE_EXPAND_FILL; begin.custom_minimum_size.y = 50; begin.pressed.connect(_start_new_campaign); panel.add_child(begin)
+	var subtitle := _label("領地を選び、自らの家と領主を興す", 18, Color("#e8e1d1")); subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(subtitle)
+	var intro := _rich(); intro.custom_minimum_size.y = 42; intro.text = "西暦1066年。地図から本拠地を選び、領主の名と家名を決めて年代記を始めます。20年以内に一族を守り、領地を3つ以上に広げましょう。"; panel.add_child(intro)
+	var content := HBoxContainer.new(); content.size_flags_vertical = Control.SIZE_EXPAND_FILL; content.add_theme_constant_override("separation", 18); panel.add_child(content)
+	var map_frame := PanelContainer.new(); map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_theme_stylebox_override("panel", _style("#293133", 0, 8)); content.add_child(map_frame)
+	start_map_view = MapView.new(); start_map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL; start_map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_child(start_map_view); start_map_view.county_clicked.connect(_on_start_county_clicked)
+	var setup := VBoxContainer.new(); setup.custom_minimum_size.x = 330; setup.add_theme_constant_override("separation", 9); content.add_child(setup)
+	setup.add_child(_label("本拠地", 14, GOLD))
+	start_county_label = _rich(); start_county_label.custom_minimum_size.y = 132; setup.add_child(start_county_label)
+	setup.add_child(_label("領主の名前", 13, GOLD)); ruler_name_input = LineEdit.new(); ruler_name_input.text = "アレン"; ruler_name_input.placeholder_text = "領主の名前"; setup.add_child(ruler_name_input)
+	setup.add_child(_label("家名", 13, GOLD)); house_name_input = LineEdit.new(); house_name_input.text = "新しき家"; house_name_input.placeholder_text = "家名"; setup.add_child(house_name_input)
+	setup.add_child(_label("領主の性別", 13, GOLD)); ruler_sex_option = OptionButton.new(); ruler_sex_option.add_item("男性"); ruler_sex_option.set_item_metadata(0, "M"); ruler_sex_option.add_item("女性"); ruler_sex_option.set_item_metadata(1, "F"); ruler_sex_option.select(0); setup.add_child(ruler_sex_option)
+	var rules := _rich(); rules.size_flags_vertical = Control.SIZE_EXPAND_FILL; rules.text = "選んだ領地の現在の領主に代わって、新しい家が旗揚げします。隣国との外交・戦争、婚姻、相続を使い、家を発展させましょう。"; setup.add_child(rules)
+	var begin := _button("この地で家を興す"); begin.size_flags_horizontal = Control.SIZE_EXPAND_FILL; begin.custom_minimum_size.y = 50; begin.pressed.connect(_start_custom_campaign); setup.add_child(begin)
 	var resume := _button("保存した年代記を続ける"); resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL; resume.pressed.connect(_continue_campaign); resume.disabled = not FileAccess.file_exists(GameState.SAVE_PATH); panel.add_child(resume)
-	var hint := _label("領国ごとに所領・国庫・家系が異なります。選んだ人物が当主となります。", 12, MUTED); hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(hint)
-	realm_option.select(0)
-	_on_realm_selected(0)
+	var hint := _label("領地をクリックして本拠地を選択　・　ホイールで拡大縮小", 12, MUTED); hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(hint)
+	_refresh_start_county()
 
-func _on_realm_selected(index: int) -> void:
-	if realm_option.item_count == 0: return
-	var realm_id := str(realm_option.get_item_metadata(index))
-	var realm: Dictionary = GameState.realms.get(realm_id, {})
-	var house_id := str(realm.get("house", ""))
-	var house: Dictionary = GameState.houses.get(house_id, {})
-	var holdings := 0
-	var yearly_income := 0
-	for county in GameState.counties.values():
-		if GameState.house_of(str(county.holder)) == house_id:
-			holdings += 1
-			yearly_income += int(county.income)
-	realm_description.text = "%s\n[color=#d5b46a]%d領地  ·  年収%d金貨  ·  国庫%d金貨[/color]" % [realm.get("description", ""), holdings, yearly_income, house.get("treasury", 0)]
-	lord_option.clear()
-	for lord_id in GameState.lords_for_realm(realm_id):
-		var lord: Dictionary = GameState.people[lord_id]
-		lord_option.add_item("%s  ·  %d歳%s" % [lord.name, lord.age, "  （現当主）" if str(house.get("head", "")) == lord_id else ""])
-		lord_option.set_item_metadata(lord_option.item_count - 1, lord_id)
-	lord_option.disabled = lord_option.item_count == 0
+func _on_start_county_clicked(id: String) -> void:
+	start_county_id = id
+	start_map_view.selected_county = id
+	start_map_view.queue_redraw()
+	_refresh_start_county()
 
-func _start_new_campaign() -> void:
-	if realm_option.item_count == 0 or lord_option.item_count == 0: return
-	var realm_id := str(realm_option.get_item_metadata(realm_option.selected))
-	var lord_id := str(lord_option.get_item_metadata(lord_option.selected))
-	GameState.start_campaign(realm_id, lord_id)
+func _refresh_start_county() -> void:
+	if start_county_label == null or not GameState.counties.has(start_county_id): return
+	var county: Dictionary = GameState.counties[start_county_id]
+	var holder: Dictionary = GameState.people.get(str(county.holder), {})
+	var house: Dictionary = GameState.houses.get(str(holder.get("house", "")), {})
+	start_county_label.text = "[font_size=18][color=#e8e1d1]%s[/color][/font_size]\n%s\n現在の領主：%s（%s）\n年貢 %d金貨　・　人口 %d人　・　要塞 %d\n[color=#d5b46a]ここを新しい家の本拠地にします[/color]" % [county.name, county.site, holder.get("name", "不明"), house.get("name", "無所属"), county.income, county.population, county.fort]
+
+func _start_custom_campaign() -> void:
+	if ruler_sex_option.selected < 0: ruler_sex_option.select(0)
+	var sex := str(ruler_sex_option.get_item_metadata(ruler_sex_option.selected))
+	if not GameState.start_custom_campaign(start_county_id, ruler_name_input.text, house_name_input.text, sex):
+		start_county_label.text += "\n[color=#e08070]領主名と家名を入力してください。[/color]"
 
 func _continue_campaign() -> void:
 	GameState.load_game()
@@ -112,15 +116,17 @@ func _build_game_ui() -> void:
 	root.add_child(header)
 	var title := Label.new(); title.text = "  王冠の地  /  %s" % GameState.realms[GameState.current_realm_id].name; title.add_theme_color_override("font_color", GOLD); title.add_theme_font_size_override("font_size", 19); header.add_child(title)
 	var year_label := Label.new(); year_label.name = "YearLabel"; year_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; year_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; year_label.add_theme_color_override("font_color", Color("#e8e1d1")); year_label.add_theme_font_size_override("font_size", 20); header.add_child(year_label)
+	layer_option = OptionButton.new(); layer_option.add_item("政治地図"); layer_option.set_item_metadata(0, "political"); layer_option.add_item("戦争地図"); layer_option.set_item_metadata(1, "war"); layer_option.add_item("同盟地図"); layer_option.set_item_metadata(2, "alliances"); layer_option.add_item("経済地図"); layer_option.set_item_metadata(3, "economy"); layer_option.select(0); layer_option.item_selected.connect(_on_layer_selected); header.add_child(layer_option)
 	campaign_label = _label("", 12, GOLD); header.add_child(campaign_label)
 	treasury_label = _label("国庫 0金貨", 13, Color("#e8e1d1")); header.add_child(treasury_label)
 	save_button = _button("年代記を保存"); save_button.pressed.connect(_save); header.add_child(save_button)
 	load_button = _button("年代記を読込"); load_button.pressed.connect(_load); header.add_child(load_button)
-	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(GameState.advance_year); header.add_child(advance_button)
+	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): GameState.execute_player_command({"type":"advance_year"})); header.add_child(advance_button)
 	var body := HBoxContainer.new(); body.size_flags_vertical = Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation", 0); root.add_child(body)
 	var map_frame := PanelContainer.new(); map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_theme_stylebox_override("panel", _style("#293133", 0, 0)); body.add_child(map_frame)
 	map_view = MapView.new(); map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_child(map_view); map_view.county_clicked.connect(_on_county_clicked)
-	var side := VBoxContainer.new(); side.custom_minimum_size.x = 380; side.add_theme_constant_override("separation", 8); side.add_theme_stylebox_override("panel", _style("#202729", 0, 16)); body.add_child(side)
+	var side_scroll := ScrollContainer.new(); side_scroll.custom_minimum_size.x = 395; side_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; body.add_child(side_scroll)
+	var side := VBoxContainer.new(); side.custom_minimum_size.x = 370; side.add_theme_constant_override("separation", 7); side.add_theme_stylebox_override("panel", _style("#202729", 0, 16)); side_scroll.add_child(side)
 	var heading := _label("領地情報", 12, GOLD); side.add_child(heading)
 	county_label = _rich(); county_label.custom_minimum_size.y = 120; side.add_child(county_label)
 	invest_button = _button("領地を開発（20金貨）"); invest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; invest_button.pressed.connect(_invest_selected_county); side.add_child(invest_button)
@@ -130,22 +136,45 @@ func _build_game_ui() -> void:
 	side.add_child(_label("婚姻・縁談", 12, GOLD))
 	marriage_option = OptionButton.new(); marriage_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL; side.add_child(marriage_option)
 	marriage_button = _button("選んだ人物に縁談を申し込む"); marriage_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; marriage_button.pressed.connect(_propose_marriage); side.add_child(marriage_button)
+	var actions_separator := HSeparator.new(); side.add_child(actions_separator)
+	side.add_child(_label("家督と継承法", 12, GOLD))
+	inheritance_option = OptionButton.new(); inheritance_option.add_item("長子相続"); inheritance_option.set_item_metadata(0, "primogeniture"); inheritance_option.add_item("均等分割"); inheritance_option.set_item_metadata(1, "partition"); inheritance_option.add_item("単独相続"); inheritance_option.set_item_metadata(2, "designated"); inheritance_option.select(0); side.add_child(inheritance_option)
+	heir_option = OptionButton.new(); side.add_child(heir_option)
+	var law_button := _button("継承法を定める"); law_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; law_button.pressed.connect(_set_inheritance); side.add_child(law_button)
+	side.add_child(_label("外交・軍事", 12, GOLD))
+	diplomacy_target = OptionButton.new(); side.add_child(diplomacy_target)
+	var diplomacy_row := HBoxContainer.new(); side.add_child(diplomacy_row)
+	var alliance_button := _button("同盟"); alliance_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; alliance_button.pressed.connect(func(): _diplomacy("alliance")); diplomacy_row.add_child(alliance_button)
+	var pact_button := _button("不可侵"); pact_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; pact_button.pressed.connect(func(): _diplomacy("non_aggression")); diplomacy_row.add_child(pact_button)
+	var gift_button := _button("贈与 10"); gift_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gift_button.pressed.connect(func(): _diplomacy("gift")); diplomacy_row.add_child(gift_button)
+	army_label = _label("兵力 0", 12, Color("#e8e1d1")); side.add_child(army_label)
+	var army_row := HBoxContainer.new(); side.add_child(army_row)
+	var recruit_button := _button("徴兵 100（10金貨）"); recruit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; recruit_button.pressed.connect(func(): GameState.execute_player_command({"type":"recruit","amount":100})); army_row.add_child(recruit_button)
+	var war_button := _button("宣戦 / 和平"); war_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; war_button.pressed.connect(_toggle_war); army_row.add_child(war_button)
+	move_army_button = _button("選択領へ軍を移動"); move_army_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; move_army_button.pressed.connect(_move_army_to_selected); side.add_child(move_army_button)
+	invasion_button = _button("選択領へ侵攻"); invasion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; invasion_button.pressed.connect(_invade_selected_county); side.add_child(invasion_button)
 	var family_scroll := ScrollContainer.new(); family_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; side.add_child(family_scroll)
 	family_label = _rich(); family_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; family_scroll.add_child(family_label)
+	var tree_button := _button("家系図を開く"); tree_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tree_button.pressed.connect(_open_family_tree); side.add_child(tree_button)
 	var bottom := HBoxContainer.new(); bottom.custom_minimum_size.y = 145; bottom.add_theme_stylebox_override("panel", _style("#1d2426", 0, 14)); root.add_child(bottom)
-	var legend := VBoxContainer.new(); legend.custom_minimum_size.x = 260; legend.add_child(_label("地図の見方", 12, GOLD)); legend.add_child(_label("◆  一族の本拠地", 13, Color("#d8d1c0"))); legend.add_child(_label("領地の色は支配する家を示します", 12, MUTED)); legend.add_child(_label("領地を選ぶと詳細を表示します", 12, MUTED)); bottom.add_child(legend)
+	var legend := VBoxContainer.new(); legend.custom_minimum_size.x = 260; legend.add_child(_label("地図の見方", 12, GOLD)); legend.add_child(_label("◆  一族の本拠地　・　● 軍の位置", 13, Color("#d8d1c0"))); legend.add_child(_label("領地の色は選択レイヤーで変わります", 12, MUTED)); legend.add_child(_label("領地を選ぶと詳細を表示します", 12, MUTED)); bottom.add_child(legend)
 	log_label = _rich(); log_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL; bottom.add_child(log_label)
-	var footer := Label.new(); footer.text = "  アシュフォード家年代記     •     シングルプレイ     •     年ごとに領地経営と継承を処理"; footer.custom_minimum_size.y = 25; footer.add_theme_color_override("font_color", MUTED); footer.add_theme_font_size_override("font_size", 10); root.add_child(footer)
+	var footer := Label.new(); footer.text = "  %s年代記     •     シングルプレイ     •     年ごとに経済・外交・軍事・継承を処理" % GameState.houses[GameState.player_house_id].name; footer.custom_minimum_size.y = 25; footer.add_theme_color_override("font_color", MUTED); footer.add_theme_font_size_override("font_size", 10); root.add_child(footer)
 
 func _refresh() -> void:
 	if not is_node_ready() or not GameState.campaign_started or not game_ui_built: return
 	get_node("VBoxContainer/HBoxContainer/YearLabel").text = "西暦%d年" % GameState.year
 	var remaining := maxi(0, GameState.campaign_start_year + GameState.CAMPAIGN_LENGTH_YEARS - GameState.year)
-	if GameState.campaign_status == "active": campaign_label.text = "目標まで%d年" % remaining
-	elif GameState.campaign_status == "victory": campaign_label.text = "20年を生き抜いた"
+	var owned_for_goal := 0
+	for county in GameState.counties.values():
+		if GameState.house_of(str(county.holder)) == GameState.player_house_id: owned_for_goal += 1
+	if GameState.campaign_status == "active": campaign_label.text = "領地 %d/3  ·  あと%d年" % [owned_for_goal, remaining]
+	elif GameState.campaign_status == "victory": campaign_label.text = "20年・3領地を達成"
+	elif GameState.campaign_status == "survived": campaign_label.text = "家系存続・領地目標未達"
 	else: campaign_label.text = "年代記は途絶えた"
 	advance_button.disabled = GameState.campaign_status != "active"
 	map_view.queue_redraw()
+	if layer_option != null: map_view.display_layer = str(layer_option.get_item_metadata(layer_option.selected))
 	var player_gold := int(GameState.houses.get(GameState.player_house_id, {}).get("treasury", 0))
 	var player_income := 0
 	for owned_county in GameState.counties.values():
@@ -174,9 +203,30 @@ func _refresh() -> void:
 			marriage_option.set_item_metadata(marriage_option.item_count - 1, candidate_id)
 		marriage_option.disabled = candidates.is_empty()
 		marriage_button.disabled = candidates.is_empty()
+		var law := str(GameState.houses[GameState.player_house_id].get("inheritance_law", "primogeniture"))
+		for i in range(inheritance_option.item_count):
+			if str(inheritance_option.get_item_metadata(i)) == law: inheritance_option.select(i)
+		heir_option.clear()
+		for person_id in GameState.people:
+			var heir: Dictionary = GameState.people[person_id]
+			if heir.alive and heir.house == GameState.player_house_id:
+				heir_option.add_item("%s（%d歳）" % [heir.name, heir.age]); heir_option.set_item_metadata(heir_option.item_count - 1, person_id)
+		if heir_option.item_count > 0: heir_option.select(0)
+		heir_option.disabled = law != "designated"
+		diplomacy_target.clear()
+		for house_id in GameState.houses:
+			if str(house_id) == GameState.player_house_id: continue
+			diplomacy_target.add_item(str(GameState.houses[house_id].name)); diplomacy_target.set_item_metadata(diplomacy_target.item_count - 1, str(house_id))
+		if diplomacy_target.item_count > 0: diplomacy_target.select(0)
+		var target_id := str(diplomacy_target.get_item_metadata(diplomacy_target.selected)) if diplomacy_target.item_count > 0 else ""
+		army_label.text = "常備兵 %d人　・　軍の位置：%s" % [int(GameState.houses[GameState.player_house_id].get("levies", 0)), GameState.counties.get(str(GameState.houses[GameState.player_house_id].get("army_location", "")), {}).get("name", "不明")]
+		invasion_button.disabled = not _can_invade(map_view.selected_county)
+		var army_location := str(GameState.houses[GameState.player_house_id].get("army_location", ""))
+		move_army_button.disabled = not GameState.COUNTY_NEIGHBORS.get(army_location, []).has(map_view.selected_county) or GameState.house_of(str(GameState.counties.get(map_view.selected_county, {}).get("holder", ""))) != GameState.player_house_id
 	log_label.text = "[color=#d5b46a]年代記[/color]     " + "     ·     ".join(GameState.log.slice(0, 3))
 	save_button.text = "年代記を保存"
 	load_button.disabled = not FileAccess.file_exists(GameState.SAVE_PATH)
+	if not GameState.pending_event.is_empty() and event_window == null: _show_pending_event()
 
 func _family_text(id: String) -> String:
 	var p: Dictionary = GameState.people[id]
@@ -204,6 +254,136 @@ func _person_name(id: String) -> String:
 func _on_county_clicked(id: String) -> void:
 	map_view.selected_county = id; _refresh()
 
+func _on_layer_selected(index: int) -> void:
+	map_view.display_layer = str(layer_option.get_item_metadata(index))
+	map_view.queue_redraw()
+
+func _move_army_to_selected() -> void:
+	GameState.execute_player_command({"type":"move_army","county_id":map_view.selected_county})
+
+func _set_inheritance() -> void:
+	if inheritance_option.selected < 0: return
+	var law := str(inheritance_option.get_item_metadata(inheritance_option.selected))
+	var heir_id := str(heir_option.get_item_metadata(heir_option.selected)) if heir_option.item_count > 0 else ""
+	GameState.execute_player_command({"type":"inheritance","law":law,"heir_id":heir_id})
+
+func _selected_diplomacy_house() -> String:
+	if diplomacy_target == null or diplomacy_target.item_count == 0: return ""
+	if diplomacy_target.selected < 0: diplomacy_target.select(0)
+	return str(diplomacy_target.get_item_metadata(diplomacy_target.selected))
+
+func _diplomacy(action: String) -> void:
+	var target := _selected_diplomacy_house()
+	if target != "": GameState.execute_player_command({"type":"diplomacy","target_house":target,"action":action})
+
+func _toggle_war() -> void:
+	var target := _selected_diplomacy_house()
+	if target == "": return
+	var key := GameState._pair_key(GameState.player_house_id, target)
+	if GameState.wars.has(key):
+		GameState.execute_player_command({"type":"peace","target_house":target})
+	else:
+		GameState.execute_player_command({"type":"declare_war","target_house":target})
+
+func _can_invade(county_id: String) -> bool:
+	if not GameState.counties.has(county_id): return false
+	var enemy := GameState.house_of(str(GameState.counties[county_id].holder))
+	if enemy == GameState.player_house_id or enemy == "": return false
+	var key := GameState._pair_key(GameState.player_house_id, enemy)
+	if not GameState.wars.has(key): return false
+	var army_location := str(GameState.houses[GameState.player_house_id].get("army_location", ""))
+	return GameState.house_of(str(GameState.counties.get(army_location, {}).get("holder", ""))) == GameState.player_house_id and GameState.COUNTY_NEIGHBORS.get(army_location, []).has(county_id)
+
+func _invade_selected_county() -> void:
+	GameState.execute_player_command({"type":"attack","county_id":map_view.selected_county})
+
+func _open_family_tree() -> void:
+	var window := Window.new()
+	window.title = "家系図 — %s" % GameState.houses[GameState.player_house_id].name
+	window.size = Vector2i(760, 600)
+	window.transient = true
+	window.exclusive = true
+	add_child(window)
+	var layout := VBoxContainer.new(); layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); window.add_child(layout)
+	var heading := _label("%sの家系" % GameState.houses[GameState.player_house_id].name, 20, GOLD); layout.add_child(heading)
+	var tree := Tree.new(); tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tree.size_flags_vertical = Control.SIZE_EXPAND_FILL; tree.hide_root = true; layout.add_child(tree)
+	var root := tree.create_item()
+	var ancestry: TreeItem = tree.create_item(root); ancestry.set_text(0, "先祖")
+	_add_ancestors(ancestry, GameState.selected_person, 0, tree)
+	var focus: TreeItem = tree.create_item(root)
+	_add_tree_person(focus, GameState.selected_person)
+	_add_descendants(focus, GameState.selected_person, 0, tree)
+	tree.item_selected.connect(func(): _on_tree_person_selected(tree))
+	window.close_requested.connect(window.queue_free)
+	window.popup_centered()
+
+func _add_tree_person(item: TreeItem, person_id: String) -> void:
+	if not GameState.people.has(person_id): return
+	var person: Dictionary = GameState.people[person_id]
+	item.set_text(0, "%s　%d歳%s" % [person.name, person.age, "（故人）" if not person.alive else ""])
+	item.set_metadata(0, person_id)
+	item.set_selectable(0, true)
+	var spouse_id := str(person.spouse)
+	if spouse_id != "" and GameState.people.has(spouse_id): item.set_tooltip_text(0, "配偶者：%s" % GameState.people[spouse_id].name)
+
+func _add_ancestors(parent: TreeItem, person_id: String, depth: int, tree: Tree) -> void:
+	if depth >= 4 or not GameState.people.has(person_id): return
+	var person: Dictionary = GameState.people[person_id]
+	for parent_id in [str(person.father), str(person.mother)]:
+		if parent_id == "" or not GameState.people.has(parent_id): continue
+		var node := tree.create_item(parent); _add_tree_person(node, parent_id)
+		_add_ancestors(node, parent_id, depth + 1, tree)
+
+func _add_descendants(parent: TreeItem, person_id: String, depth: int, tree: Tree) -> void:
+	if depth >= 5 or not GameState.people.has(person_id): return
+	var person: Dictionary = GameState.people[person_id]
+	for child_id in person.children:
+		if not GameState.people.has(child_id): continue
+		var node := tree.create_item(parent); _add_tree_person(node, str(child_id))
+		_add_descendants(node, str(child_id), depth + 1, tree)
+
+func _on_tree_person_selected(tree: Tree) -> void:
+	var item := tree.get_selected()
+	if item != null:
+		var person_id := str(item.get_metadata(0))
+		if GameState.people.has(person_id): GameState.selected_person = person_id; _refresh()
+
+func _show_pending_event() -> void:
+	var event_id := str(GameState.pending_event.get("id", ""))
+	event_window = Window.new()
+	event_window.title = "領内の出来事"
+	event_window.size = Vector2i(520, 300)
+	event_window.transient = true
+	event_window.exclusive = true
+	add_child(event_window)
+	var layout := VBoxContainer.new(); layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); layout.add_theme_constant_override("separation", 14); event_window.add_child(layout)
+	var title := "凶作への対応" if event_id == "drought" else "街道の大市"
+	var heading := _label(title, 22, GOLD); layout.add_child(heading)
+	var description := _rich(); description.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if event_id == "drought":
+		var county: Dictionary = GameState.counties.get(str(GameState.pending_event.get("county_id", "")), {})
+		description.text = "%s年、%sの収穫が失われました。10金貨を使って領民を救済するか、国庫を守って年貢の減少を受け入れます。" % [GameState.pending_event.get("year", GameState.year), county.get("name", "領地")]
+	else:
+		description.text = "%s年、商人たちが街道市を開きました。15金貨を投資すれば30金貨の収益を見込めます。" % GameState.pending_event.get("year", GameState.year)
+	layout.add_child(description)
+	var choices := HBoxContainer.new(); layout.add_child(choices)
+	if event_id == "drought":
+		var relief := _button("救済に10金貨を使う"); relief.disabled = int(GameState.houses[GameState.player_house_id].treasury) < 10; relief.pressed.connect(func(): _resolve_pending_event("relief")); choices.add_child(relief)
+		var endure := _button("損失を受け入れる"); endure.pressed.connect(func(): _resolve_pending_event("endure")); choices.add_child(endure)
+	else:
+		var sponsor := _button("市に投資（15 → 30）"); sponsor.disabled = int(GameState.houses[GameState.player_house_id].treasury) < 15; sponsor.pressed.connect(func(): _resolve_pending_event("sponsor")); choices.add_child(sponsor)
+		var ordinary := _button("通常の税収を得る（+8）"); ordinary.pressed.connect(func(): _resolve_pending_event("ordinary")); choices.add_child(ordinary)
+	event_window.close_requested.connect(func(): _resolve_pending_event("endure" if event_id == "drought" else "ordinary"))
+	event_window.popup_centered()
+
+func _resolve_pending_event(choice: String) -> void:
+	var closing_window := event_window
+	event_window = null
+	if not GameState.execute_player_command({"type":"event","choice":choice}):
+		event_window = closing_window
+		return
+	if is_instance_valid(closing_window): closing_window.queue_free()
+
 func _save() -> void:
 	if GameState.save_game(): log_label.text = "[color=#d5b46a]年代記をこの端末に保存しました。[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
 	else: log_label.text = "[color=#e08070]年代記を保存できませんでした。[/color]"
@@ -213,13 +393,13 @@ func _load() -> void:
 	else: _refresh()
 
 func _invest_selected_county() -> void:
-	if not GameState.invest_in_county(map_view.selected_county):
+	if not GameState.execute_player_command({"type":"invest","county_id":map_view.selected_county}):
 		log_label.text = "[color=#e08070]この領地を開発できません。[/color]"
 
 func _propose_marriage() -> void:
 	if marriage_option.item_count == 0: return
 	var candidate_id := str(marriage_option.get_item_metadata(marriage_option.selected))
-	GameState.propose_marriage(GameState.selected_person, candidate_id)
+	GameState.execute_player_command({"type":"marriage","person_id":GameState.selected_person,"candidate_id":candidate_id})
 
 func _button(text: String) -> Button:
 	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); return b

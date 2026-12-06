@@ -7,6 +7,11 @@ const DEFAULT_PLAYER_HOUSE_ID := "h1"
 const DEVELOPMENT_COST := 20
 const MAX_DEVELOPMENT := 10
 const CAMPAIGN_LENGTH_YEARS := 20
+const COUNTY_NEIGHBORS := {
+	"c1":["c2","c3","c5"], "c2":["c1","c3","c4","c6","c7"],
+	"c3":["c1","c2","c4"], "c4":["c2","c3","c7"],
+	"c5":["c1","c6"], "c6":["c2","c5","c7"], "c7":["c2","c4","c6"]
+}
 const HOUSE_NAMES := {"h1":"アシュフォード家", "h2":"ウィクリフ家", "h3":"フェンウィック家"}
 const PERSON_NAMES := {"p1":"エドマンド・アシュフォード", "p2":"マティルダ・アシュフォード", "p3":"ロバート・アシュフォード", "p4":"アリス・アシュフォード", "p5":"ヒュー・ウィクリフ", "p6":"エレノア・ウィクリフ", "p7":"トマス・ウィクリフ", "p8":"アグネス・フェンウィック", "p9":"イザベル・フェンウィック"}
 const PERSON_TRAITS := {"p1":"誠実・野心家", "p2":"忍耐強い・博識", "p3":"勇敢・公正", "p4":"機知に富む・慈悲深い", "p5":"慎重・抜け目ない", "p6":"外交的・忍耐強い", "p7":"好奇心旺盛・勇敢", "p8":"野心家・狡猾", "p9":"観察眼・親切"}
@@ -25,6 +30,9 @@ var houses: Dictionary = {}
 var people: Dictionary = {}
 var counties: Dictionary = {}
 var log: Array[String] = []
+var treaties: Dictionary = {}
+var wars: Dictionary = {}
+var pending_event: Dictionary = {}
 
 func _ready() -> void:
 	new_game()
@@ -42,9 +50,9 @@ func new_game() -> void:
 		"r3":{"name":"フェン湿原領", "house":"h3", "description":"川辺の村と湿原の見張り塔を治める南方領。領地は小さいが、成長の余地が大きい。"}
 	}
 	houses = {
-		"h1": {"name":"アシュフォード家", "color":"#a7433f", "head":"p1", "treasury":45, "personality":"野心家"},
-		"h2": {"name":"ウィクリフ家", "color":"#477c9b", "head":"p5", "treasury":40, "personality":"慎重派"},
-		"h3": {"name":"フェンウィック家", "color":"#85804b", "head":"p8", "treasury":35, "personality":"強欲"}
+		"h1": {"name":"アシュフォード家", "color":"#a7433f", "head":"p1", "treasury":45, "personality":"野心家", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c1"},
+		"h2": {"name":"ウィクリフ家", "color":"#477c9b", "head":"p5", "treasury":40, "personality":"慎重派", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c4"},
+		"h3": {"name":"フェンウィック家", "color":"#85804b", "head":"p8", "treasury":35, "personality":"強欲", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c5"}
 	}
 	people = {
 		"p1":{"name":"エドマンド・アシュフォード","age":54,"sex":"M","house":"h1","father":"","mother":"","spouse":"p2","children":["p3","p4"],"alive":true,"max_age":69,"traits":"誠実・野心家","titles":["アシュフォード","メアベール"]},
@@ -67,6 +75,9 @@ func new_game() -> void:
 		"c7":{"name":"レイヴンズムーア","holder":"p5","income":4,"population":2200,"development":1,"fort":1,"site":"農村","points":[Vector2(0.64,0.40),Vector2(0.75,0.56),Vector2(0.72,0.78),Vector2(0.57,0.64)]}
 	}
 	log = ["辺境領に戴冠の鐘が鳴り響く。", "エドマンドは2つの領地を治め、後継者ロバートは成人している。"]
+	treaties = {}
+	wars = {}
+	pending_event = {}
 	selected_person = "p1"
 	state_changed.emit()
 
@@ -104,11 +115,48 @@ func start_campaign(realm_id: String, lord_id: String) -> bool:
 	houses[house_id].head = lord_id
 	for county_id in counties:
 		if house_of(str(counties[county_id].holder)) == house_id: counties[county_id].holder = lord_id
+	for other_house in houses:
+		if str(other_house) == house_id: continue
+		var location := str(houses[other_house].get("army_location", ""))
+		if location == "" or house_of(str(counties.get(location, {}).get("holder", ""))) != str(other_house):
+			for county_id in counties:
+				if house_of(str(counties[county_id].holder)) == str(other_house):
+					houses[other_house].army_location = str(county_id); break
 	selected_person = lord_id
 	people[lord_id].titles.clear()
 	for county_id in counties:
 		if counties[county_id].holder == lord_id: people[lord_id].titles.append(str(counties[county_id].name))
 	log = ["%sで%sを当主に選び、年代記が始まった。" % [realms[realm_id].name, people[lord_id].name], "%d年以内に家系と領地を守り抜こう。" % CAMPAIGN_LENGTH_YEARS]
+	state_changed.emit()
+	return true
+
+func start_custom_campaign(county_id: String, ruler_name: String, house_name: String, sex: String) -> bool:
+	if not counties.has(county_id) or ruler_name.strip_edges().is_empty() or house_name.strip_edges().is_empty(): return false
+	if sex not in ["M", "F"]: return false
+	new_game()
+	var house_id := "h_player"
+	var person_id := "p_player"
+	var clean_house := house_name.strip_edges()
+	if not clean_house.ends_with("家"): clean_house += "家"
+	var clean_ruler := ruler_name.strip_edges()
+	houses[house_id] = {"name":clean_house,"color":"#9a7045","head":person_id,"treasury":35,"personality":"野心家","inheritance_law":"primogeniture","designated_heir":"","levies":300,"army_location":county_id}
+	people[person_id] = {"name":clean_ruler,"age":25,"sex":sex,"house":house_id,"father":"","mother":"","spouse":"","children":[],"alive":true,"max_age":75,"traits":"野心家・統治者","titles":[str(counties[county_id].name)]}
+	counties[county_id].holder = person_id
+	player_house_id = house_id
+	for other_house in houses:
+		if str(other_house) == house_id: continue
+		var location := str(houses[other_house].get("army_location", ""))
+		if location == "" or house_of(str(counties.get(location, {}).get("holder", ""))) != str(other_house):
+			for remaining_county in counties:
+				if house_of(str(counties[remaining_county].holder)) == str(other_house):
+					houses[other_house].army_location = str(remaining_county); break
+	current_realm_id = "custom"
+	realms[current_realm_id] = {"name":"%s領" % counties[county_id].name,"house":house_id,"description":"%sを本拠地として新たな家を興す。" % counties[county_id].name}
+	campaign_started = true
+	campaign_status = "active"
+	campaign_start_year = year
+	selected_person = person_id
+	log = ["%sの地で%s家が旗揚げした。" % [counties[county_id].name, clean_house], "20年のあいだに家系を築き、領地を守り抜こう。"]
 	state_changed.emit()
 	return true
 
@@ -121,6 +169,8 @@ func advance_year() -> void:
 	_collect_taxes()
 	_run_cpu_actions()
 	_run_cpu_marriages()
+	_run_cpu_diplomacy()
+	_run_cpu_wars()
 	var deaths: Array[String] = []
 	for id in people:
 		var p: Dictionary = people[id]
@@ -129,10 +179,36 @@ func advance_year() -> void:
 			if p.age >= int(p.max_age): deaths.append(id)
 	for id in deaths: _kill_and_inherit(id)
 	_run_births()
+	_process_yearly_event()
 	log.push_front("%d年。冬の間に%d人が亡くなった。" % [year, deaths.size()])
 	_update_campaign_status()
 	if log.size() > 60: log.resize(60)
 	state_changed.emit()
+
+func execute_player_command(command: Dictionary) -> bool:
+	return execute_command(player_house_id, command)
+
+func execute_command(actor_house_id: String, command: Dictionary) -> bool:
+	if not campaign_started or not houses.has(actor_house_id): return false
+	var kind := str(command.get("type", ""))
+	if campaign_status != "active" and kind != "event": return false
+	match kind:
+		"advance_year":
+			if actor_house_id != player_house_id: return false
+			advance_year(); return true
+		"event":
+			if actor_house_id != player_house_id: return false
+			return resolve_event(str(command.get("choice", "")))
+		"invest": return _invest_in_county(actor_house_id, str(command.get("county_id", "")))
+		"marriage": return _propose_marriage_for(actor_house_id, str(command.get("person_id", "")), str(command.get("candidate_id", "")))
+		"inheritance": return _set_inheritance_law_for(actor_house_id, str(command.get("law", "")), str(command.get("heir_id", "")))
+		"recruit": return recruit_soldiers(actor_house_id, int(command.get("amount", 100)))
+		"move_army": return _move_army(actor_house_id, str(command.get("county_id", "")))
+		"diplomacy": return _diplomacy_action(actor_house_id, str(command.get("target_house", "")), str(command.get("action", "")))
+		"declare_war": return _declare_war(actor_house_id, str(command.get("target_house", "")))
+		"peace": return _offer_peace(actor_house_id, str(command.get("target_house", "")))
+		"attack": return _attack_county(actor_house_id, str(command.get("county_id", "")))
+	return false
 
 func _update_campaign_status() -> void:
 	var living_members := 0
@@ -145,22 +221,269 @@ func _update_campaign_status() -> void:
 		campaign_status = "defeat"
 		log.push_front("一族または領地を失い、年代記はここで途絶えた。")
 	elif year >= campaign_start_year + CAMPAIGN_LENGTH_YEARS:
-		campaign_status = "victory"
-		log.push_front("20年の試練を乗り越えた。一族は領地と家督を守り抜いた。")
+		campaign_status = "victory" if owned_counties >= 3 else "survived"
+		if campaign_status == "victory": log.push_front("20年を生き抜き、3領地以上を治めた。一族は諸侯として名を上げた。")
+		else: log.push_front("家系は20年を生き抜いたが、3領地の目標には届かなかった。")
+
+func set_inheritance_law(law: String, heir_id: String = "") -> bool:
+	return _set_inheritance_law_for(player_house_id, law, heir_id)
+
+func _set_inheritance_law_for(actor_house_id: String, law: String, heir_id: String = "") -> bool:
+	if law not in ["primogeniture", "partition", "designated"]: return false
+	if law == "designated" and (not people.has(heir_id) or not people[heir_id].alive or house_of(heir_id) != actor_house_id): return false
+	houses[actor_house_id].inheritance_law = law
+	houses[actor_house_id].designated_heir = heir_id if law == "designated" else ""
+	var law_names := {"primogeniture":"長子相続","partition":"均等分割","designated":"単独相続"}
+	log.push_front("継承法を%sに定めた。" % law_names[law])
+	state_changed.emit()
+	return true
+
+func recruit_soldiers(house_id: String, amount: int = 100) -> bool:
+	if not houses.has(house_id) or amount <= 0: return false
+	var cost := ceili(float(amount) / 10.0)
+	if int(houses[house_id].get("treasury", 0)) < cost: return false
+	houses[house_id].treasury -= cost
+	houses[house_id].levies = int(houses[house_id].get("levies", 0)) + amount
+	log.push_front("%sが%d人を徴兵した（%d金貨）。" % [houses[house_id].name, amount, cost])
+	state_changed.emit()
+	return true
+
+func move_army(target_county_id: String) -> bool:
+	return _move_army(player_house_id, target_county_id)
+
+func _move_army(actor_house_id: String, target_county_id: String) -> bool:
+	if not counties.has(target_county_id) or not houses.has(actor_house_id): return false
+	var current := str(houses[actor_house_id].get("army_location", ""))
+	if current == "" or house_of(str(counties[target_county_id].holder)) != actor_house_id: return false
+	if not COUNTY_NEIGHBORS.get(current, []).has(target_county_id): return false
+	houses[actor_house_id].army_location = target_county_id
+	log.push_front("%sの軍が%sへ移動した。" % [houses[actor_house_id].name, counties[target_county_id].name])
+	if actor_house_id == player_house_id: state_changed.emit()
+	return true
+
+func _pair_key(first: String, second: String) -> String:
+	var pair := [first, second]
+	pair.sort()
+	return "%s|%s" % [pair[0], pair[1]]
+
+func diplomacy_action(target_house: String, action: String) -> bool:
+	return _diplomacy_action(player_house_id, target_house, action)
+
+func _diplomacy_action(actor_house: String, target_house: String, action: String) -> bool:
+	if actor_house == target_house or not houses.has(actor_house) or not houses.has(target_house): return false
+	var key := _pair_key(actor_house, target_house)
+	var relation: Dictionary = treaties.get(key, {"opinion":0,"alliance":false,"non_aggression":false})
+	if wars.has(key): return false
+	match action:
+		"alliance":
+			if bool(relation.alliance):
+				relation.alliance = false
+			else:
+				var acceptance := int(relation.opinion) + _house_counties(actor_house) - _house_counties(target_house)
+				var target_style := str(houses[target_house].get("personality", ""))
+				var threshold := 0 if target_style == "強欲" else (8 if target_style == "慎重派" else 4)
+				if acceptance < threshold:
+					log.push_front("%sは%sとの同盟を断った。贈与で関係を改善できる。" % [houses[target_house].name, houses[actor_house].name])
+					if actor_house == player_house_id: state_changed.emit()
+					return true
+				relation.alliance = true
+		"non_aggression": relation.non_aggression = not bool(relation.non_aggression)
+		"gift":
+			if int(houses[actor_house].treasury) < 10: return false
+			houses[actor_house].treasury -= 10
+			relation.opinion = int(relation.opinion) + 25
+			log.push_front("%sが%sへ10金貨を贈った。" % [houses[actor_house].name, houses[target_house].name])
+		_: return false
+	treaties[key] = relation
+	if action != "gift": log.push_front("%sと%sの外交関係が変化した。" % [houses[actor_house].name, houses[target_house].name])
+	if actor_house == player_house_id: state_changed.emit()
+	return true
+
+func declare_war(target_house: String) -> bool:
+	return _declare_war(player_house_id, target_house)
+
+func offer_peace(target_house: String) -> bool:
+	return _offer_peace(player_house_id, target_house)
+
+func _offer_peace(actor_house_id: String, target_house: String) -> bool:
+	var key := _pair_key(actor_house_id, target_house)
+	if not wars.has(key): return false
+	wars.erase(key)
+	log.push_front("%sと%sは和平を結んだ。" % [houses.get(actor_house_id, {}).get("name", "一族"), houses.get(target_house, {}).get("name", "隣国")])
+	if actor_house_id == player_house_id: state_changed.emit()
+	return true
+
+func _declare_war(actor_house: String, target_house: String) -> bool:
+	if actor_house == target_house or not houses.has(target_house) or not houses.has(actor_house): return false
+	var key := _pair_key(actor_house, target_house)
+	if wars.has(key): return false
+	var relation: Dictionary = treaties.get(key, {})
+	if bool(relation.get("non_aggression", false)): return false
+	wars[key] = {"attacker":actor_house,"defender":target_house,"progress":0}
+	if relation.has("alliance"): relation.alliance = false; treaties[key] = relation
+	log.push_front("%sが%sに宣戦布告した。" % [houses[actor_house].name, houses[target_house].name])
+	if actor_house == player_house_id: state_changed.emit()
+	return true
+
+func attack_county(county_id: String) -> bool:
+	return _attack_county(player_house_id, county_id)
+
+func _attack_county(actor_house: String, county_id: String) -> bool:
+	if not counties.has(county_id) or not houses.has(actor_house): return false
+	var owner_house := house_of(str(counties[county_id].holder))
+	var key := _pair_key(actor_house, owner_house)
+	if actor_house == owner_house or not houses.has(owner_house) or not wars.has(key): return false
+	var army_location := str(houses[actor_house].get("army_location", ""))
+	if house_of(str(counties.get(army_location, {}).get("holder", ""))) != actor_house: return false
+	if not COUNTY_NEIGHBORS.get(army_location, []).has(county_id): return false
+	var attacker_force := int(houses[actor_house].get("levies", 0))
+	var defender_force := int(houses[owner_house].get("levies", 0)) + int(counties[county_id].fort) * 80
+	var attack_score := attacker_force + _house_skill(actor_house) * 20
+	var defense_score := defender_force + _house_skill(owner_house) * 15
+	if attack_score > defense_score:
+		counties[county_id].holder = houses[actor_house].head
+		houses[actor_house].army_location = county_id
+		houses[actor_house].levies = maxi(0, attacker_force - int(defender_force * 0.25))
+		houses[owner_house].levies = maxi(0, defender_force - int(attacker_force * 0.45))
+		wars[key].progress = int(wars[key].progress) + 1
+		log.push_front("%sの軍が%sを占領した。" % [houses[actor_house].name, counties[county_id].name])
+	else:
+		houses[actor_house].levies = maxi(0, attacker_force - int(defender_force * 0.45))
+		houses[owner_house].levies = maxi(0, defender_force - int(attacker_force * 0.2))
+		log.push_front("%sへの侵攻は撃退された。" % counties[county_id].name)
+	if int(wars[key].progress) >= 2 or int(houses[owner_house].levies) == 0:
+		wars.erase(key)
+		log.push_front("戦況を受け、%sと%sは和平を結んだ。" % [houses[actor_house].name, houses[owner_house].name])
+	if actor_house == player_house_id: state_changed.emit()
+	return true
+
+func _house_skill(house_id: String) -> int:
+	var head_id := str(houses[house_id].get("head", ""))
+	if head_id == "" or not people.has(head_id): return 5
+	return int(people[head_id].get("martial", 8))
+
+func _house_counties(house_id: String) -> int:
+	var count := 0
+	for county in counties.values():
+		if house_of(str(county.holder)) == house_id: count += 1
+	return count
+
+func _process_yearly_event() -> void:
+	if year % 4 == 0:
+		var owned: Array[String] = []
+		for county_id in counties:
+			if house_of(str(counties[county_id].holder)) == player_house_id: owned.append(str(county_id))
+		owned.sort()
+		if not owned.is_empty():
+			var target_id := owned[year % owned.size()]
+			pending_event = {"id":"drought","county_id":target_id,"year":year}
+			log.push_front("凶作が%sを襲った。領民を救うか、損失を受け入れるか決めよう。" % counties[target_id].name)
+	elif year % 5 == 0:
+		pending_event = {"id":"fair","year":year}
+		log.push_front("領内で大市が開かれる。費用をかけて市を支援する機会だ。")
+
+func resolve_event(choice: String) -> bool:
+	if pending_event.is_empty(): return false
+	var event_id := str(pending_event.get("id", ""))
+	var house: Dictionary = houses[player_house_id]
+	if event_id == "drought":
+		var county_id := str(pending_event.get("county_id", ""))
+		if not counties.has(county_id): pending_event.clear(); state_changed.emit(); return false
+		if choice == "relief" and int(house.treasury) >= 10:
+			house.treasury -= 10
+			log.push_front("10金貨を使って%sの領民を救った。" % counties[county_id].name)
+		elif choice == "endure":
+			counties[county_id].income = maxi(1, int(counties[county_id].income) - 1)
+			log.push_front("凶作の損失を受け入れ、%sの年貢が1金貨減った。" % counties[county_id].name)
+		else: return false
+	elif event_id == "fair":
+		if choice == "sponsor" and int(house.treasury) >= 15:
+			house.treasury -= 15
+			house.treasury += 30
+			log.push_front("大市に15金貨を投じ、商人から30金貨の収益を得た。")
+		elif choice == "ordinary":
+			house.treasury += 8
+			log.push_front("大市が開かれ、商人から8金貨の税が納められた。")
+		else: return false
+	else: return false
+	pending_event.clear()
+	state_changed.emit()
+	return true
+
+func _run_cpu_diplomacy() -> void:
+	var ids: Array[String] = []
+	for house_id in houses:
+		ids.append(str(house_id))
+	ids.sort()
+	for i in range(ids.size()):
+		for j in range(i + 1, ids.size()):
+			var first := ids[i]; var second := ids[j]
+			var key := _pair_key(first, second)
+			if wars.has(key): continue
+			var relation: Dictionary = treaties.get(key, {"opinion":0,"alliance":false,"non_aggression":false})
+			if int(relation.opinion) >= 25 and not bool(relation.alliance) and (first == player_house_id or second == player_house_id):
+				relation.alliance = true
+				treaties[key] = relation
+				log.push_front("%sは%sからの関係改善を受け入れ、同盟が成立した。" % [houses[second].name if first == player_house_id else houses[first].name, houses[first].name if first == player_house_id else houses[second].name])
+
+func _run_cpu_wars() -> void:
+	var ids: Array[String] = []
+	for house_id in houses:
+		if str(house_id) != player_house_id: ids.append(str(house_id))
+	ids.sort()
+	for house_id in ids:
+		var active_key := ""
+		var already_at_war := false
+		for key in wars:
+			if str(wars[key].attacker) == house_id: active_key = str(key); already_at_war = true; break
+			if str(wars[key].defender) == house_id: already_at_war = true
+		if active_key != "":
+			var target_house := str(wars[active_key].defender)
+			var attack_location := str(houses[house_id].get("army_location", ""))
+			for county_id in counties:
+				if house_of(str(counties[county_id].holder)) == target_house and COUNTY_NEIGHBORS.get(attack_location, []).has(county_id):
+					_attack_county(house_id, str(county_id)); break
+			continue
+		if already_at_war or int(year) < campaign_start_year + 3 or int(year) % 5 != (ids.find(house_id) + 2) % 5 or int(houses[house_id].get("levies", 0)) < 250: continue
+		if str(houses[house_id].get("personality", "")) not in ["野心家", "強欲"]: continue
+		var location := str(houses[house_id].get("army_location", ""))
+		var targets: Array[String] = []
+		for county_id in counties:
+			var enemy := house_of(str(counties[county_id].holder))
+			if enemy == "" or enemy == house_id or not COUNTY_NEIGHBORS.get(location, []).has(county_id): continue
+			var key := _pair_key(house_id, enemy)
+			var relation: Dictionary = treaties.get(key, {})
+			if wars.has(key) or bool(relation.get("non_aggression", false)) or bool(relation.get("alliance", false)): continue
+			targets.append(str(county_id))
+		if targets.is_empty(): continue
+		targets.sort()
+		var target_id := targets[year % targets.size()]
+		var enemy_house := house_of(str(counties[target_id].holder))
+		if _declare_war(house_id, enemy_house): _attack_county(house_id, target_id)
+
+func relation_between(first: String, second: String) -> Dictionary:
+	return treaties.get(_pair_key(first, second), {"opinion":0,"alliance":false,"non_aggression":false})
 
 func _kill_and_inherit(id: String) -> void:
 	var p: Dictionary = people[id]
-	p.alive = false
 	var house_id := str(p.house)
+	var was_house_head := houses.has(house_id) and str(houses[house_id].get("head", "")) == id
+	p.alive = false
 	var heirs: Array = []
 	for child_id in p.children:
 		if people.has(child_id) and people[child_id].alive: heirs.append(child_id)
+	heirs.sort_custom(func(a, b):
+		if int(people[a].age) == int(people[b].age): return str(a) < str(b)
+		return int(people[a].age) > int(people[b].age)
+	)
+	if was_house_head and str(houses[house_id].get("inheritance_law", "primogeniture")) == "designated":
+		var appointed := str(houses[house_id].get("designated_heir", ""))
+		if people.has(appointed) and people[appointed].alive and house_of(appointed) == house_id: heirs = [appointed]
 	if heirs.is_empty() and people.has(str(p.father)) and people[p.father].alive: heirs.append(p.father)
 	if heirs.is_empty() and people.has(str(p.mother)) and people[p.mother].alive: heirs.append(p.mother)
 	if heirs.is_empty():
 		for other_id in people:
 			if other_id != id and people[other_id].alive and people[other_id].house == house_id: heirs.append(other_id)
-	heirs.sort_custom(func(a, b): return int(people[a].age) < int(people[b].age))
 	if heirs.is_empty():
 		var eligible: Array[String] = []
 		for other_id in people:
@@ -172,22 +495,31 @@ func _kill_and_inherit(id: String) -> void:
 		log.push_front("%sが亡くなり、%s家は断絶した。領地は他家に分配された。" % [p.name, houses.get(house_id, {}).get("name", "一族")])
 		return
 	var heir_id := str(heirs[0])
+	var inherited_counties: Array[String] = []
 	for county_id in counties:
-		if counties[county_id].holder == id: counties[county_id].holder = heir_id
+		if counties[county_id].holder == id: inherited_counties.append(str(county_id))
+	inherited_counties.sort()
+	var partition_estate := was_house_head and str(houses[house_id].get("inheritance_law", "primogeniture")) == "partition" and not heirs.is_empty()
+	for index in range(inherited_counties.size()):
+		var new_holder := str(heirs[index % heirs.size()]) if partition_estate else heir_id
+		counties[inherited_counties[index]].holder = new_holder
 	if houses.has(house_id) and (houses[house_id].head == id): houses[house_id].head = heir_id
 	log.push_front("%sが亡くなり、%sが領地と家督を継いだ。" % [p.name, people[heir_id].name])
 	if selected_person == id: selected_person = heir_id
 
 func invest_in_county(county_id: String) -> bool:
+	return _invest_in_county(player_house_id, county_id)
+
+func _invest_in_county(actor_house_id: String, county_id: String) -> bool:
 	if not counties.has(county_id): return false
 	var county: Dictionary = counties[county_id]
 	var holder: Dictionary = people.get(str(county.holder), {})
-	if holder.is_empty() or str(holder.get("house", "")) != player_house_id: return false
+	if holder.is_empty() or str(holder.get("house", "")) != actor_house_id: return false
 	if int(county.development) >= MAX_DEVELOPMENT: return false
-	var house: Dictionary = houses.get(player_house_id, {})
+	var house: Dictionary = houses.get(actor_house_id, {})
 	if int(house.get("treasury", 0)) < DEVELOPMENT_COST: return false
-	_upgrade_county(county_id, player_house_id)
-	state_changed.emit()
+	_upgrade_county(county_id, actor_house_id)
+	if actor_house_id == player_house_id: state_changed.emit()
 	return true
 
 func _collect_taxes() -> void:
@@ -236,16 +568,17 @@ func _upgrade_county(county_id: String, house_id: String) -> void:
 	county.income = int(county.income) + 2
 	log.push_front("%s家は%sを開発した（開発度%d）。" % [house.name, county.name, county.development])
 
-func marriage_candidates_for(person_id: String) -> Array[String]:
+func marriage_candidates_for(person_id: String, actor_house_id: String = "") -> Array[String]:
 	var candidates: Array[String] = []
+	if actor_house_id == "": actor_house_id = player_house_id
 	if not people.has(person_id): return candidates
 	var proposer: Dictionary = people[person_id]
 	if not proposer.alive or int(proposer.age) < 16 or str(proposer.spouse) != "": return candidates
-	if str(proposer.house) != player_house_id: return candidates
+	if str(proposer.house) != actor_house_id: return candidates
 	for candidate_id in people:
 		var candidate: Dictionary = people[candidate_id]
 		if not candidate.alive or int(candidate.age) < 16 or str(candidate.spouse) != "": continue
-		if str(candidate.house) == player_house_id or candidate.sex == proposer.sex: continue
+		if str(candidate.house) == actor_house_id or candidate.sex == proposer.sex: continue
 		if absi(int(candidate.age) - int(proposer.age)) > 20: continue
 		candidates.append(str(candidate_id))
 	candidates.sort_custom(func(a, b):
@@ -257,13 +590,16 @@ func marriage_candidates_for(person_id: String) -> Array[String]:
 	return candidates
 
 func propose_marriage(proposer_id: String, candidate_id: String) -> bool:
-	if not marriage_candidates_for(proposer_id).has(candidate_id): return false
+	return _propose_marriage_for(player_house_id, proposer_id, candidate_id)
+
+func _propose_marriage_for(actor_house_id: String, proposer_id: String, candidate_id: String) -> bool:
+	if not marriage_candidates_for(proposer_id, actor_house_id).has(candidate_id): return false
 	if _house_accepts_marriage(proposer_id, candidate_id):
 		_form_marriage(proposer_id, candidate_id)
 		log.push_front("%sと%sの婚姻が成立した。両家の結びつきが強まった。" % [people[proposer_id].name, people[candidate_id].name])
 	else:
 		log.push_front("%s家は%sからの縁談を断った。" % [houses[people[candidate_id].house].name, people[proposer_id].name])
-	state_changed.emit()
+	if actor_house_id == player_house_id: state_changed.emit()
 	return true
 
 func _house_accepts_marriage(proposer_id: String, candidate_id: String) -> bool:
@@ -328,7 +664,7 @@ func _create_child(father_id: String, mother_id: String) -> void:
 		child_id = "p%d" % serial
 	var father: Dictionary = people[father_id]
 	var mother: Dictionary = people[mother_id]
-	var house_id := str(father.house)
+	var house_id := str(mother.house) if str(mother.house) == player_house_id else str(father.house)
 	var house_name := str(houses.get(house_id, {}).get("name", "辺境"))
 	var surname := house_name.trim_suffix("家")
 	var given_name: String = CHILD_GIVEN_NAMES[(serial - 1) % CHILD_GIVEN_NAMES.size()]
@@ -345,7 +681,7 @@ func save_game() -> bool:
 		for point in save_counties[county_id].points:
 			encoded_points.append([point.x, point.y])
 		save_counties[county_id].points = encoded_points
-	var data := {"version":3,"year":year,"houses":houses,"people":people,"counties":save_counties,"log":log,"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year}
+	var data := {"version":6,"year":year,"houses":houses,"people":people,"counties":save_counties,"log":log,"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year,"treaties":treaties,"wars":wars,"pending_event":pending_event}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null: return false
 	file.store_string(JSON.stringify(data))
@@ -369,6 +705,10 @@ func load_game() -> bool:
 	for house_id in houses:
 		houses[house_id].name = HOUSE_NAMES.get(str(house_id), str(houses[house_id].get("name", "一族")))
 		houses[house_id].treasury = int(houses[house_id].get("treasury", 35))
+		houses[house_id].inheritance_law = str(houses[house_id].get("inheritance_law", "primogeniture"))
+		houses[house_id].designated_heir = str(houses[house_id].get("designated_heir", ""))
+		houses[house_id].levies = int(houses[house_id].get("levies", 300))
+		houses[house_id].army_location = str(houses[house_id].get("army_location", ""))
 	for person_id in people:
 		if PERSON_NAMES.has(str(person_id)):
 			people[person_id].name = PERSON_NAMES[person_id]
@@ -380,11 +720,27 @@ func load_game() -> bool:
 		for point in counties[county_id].get("points", []):
 			if point is Array and point.size() == 2: points.append(Vector2(float(point[0]), float(point[1])))
 		counties[county_id].points = points
+	for house_id in houses:
+		var location := str(houses[house_id].get("army_location", ""))
+		if location == "" or not counties.has(location) or house_of(str(counties[location].holder)) != str(house_id):
+			for county_id in counties:
+				if house_of(str(counties[county_id].holder)) == str(house_id):
+					houses[house_id].army_location = str(county_id); break
 	log.clear()
 	if int(parsed.get("version", 1)) < 2:
 		log.append("旧版のセーブデータを日本語版に移行した。")
 	else:
 		for entry in parsed.get("log", []): log.append(str(entry))
 	selected_person = str(parsed.get("selected_person", "p1"))
+	treaties = parsed.get("treaties", {})
+	wars = parsed.get("wars", {})
+	pending_event = parsed.get("pending_event", {})
+	if not realms.has(current_realm_id):
+		var capital_name := "王冠の地"
+		for county_id in counties:
+			if house_of(str(counties[county_id].holder)) == player_house_id:
+				capital_name = str(counties[county_id].name)
+				break
+		realms[current_realm_id] = {"name":"%s領" % capital_name,"house":player_house_id,"description":"自ら旗揚げした家の領国。"}
 	state_changed.emit()
 	return true
