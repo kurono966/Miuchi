@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: miuchi-p2p-signal-kurono966
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true

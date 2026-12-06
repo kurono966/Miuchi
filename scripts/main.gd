@@ -48,7 +48,7 @@ func _ready() -> void:
 	theme = ui_theme
 	GameState.state_changed.connect(_on_state_changed)
 	NetworkSession.status_changed.connect(_refresh_network_status)
-	NetworkSession.signaling_code_ready.connect(_on_signaling_code_ready)
+	NetworkSession.room_code_ready.connect(_on_room_code_ready)
 	NetworkSession.house_selection_requested.connect(_show_house_selection)
 	_build_start_screen()
 
@@ -448,11 +448,8 @@ func _refresh_network_status() -> void:
 	if save_button != null and is_instance_valid(save_button): save_button.disabled = NetworkSession.mode == "client"
 	if load_button != null and is_instance_valid(load_button): load_button.disabled = NetworkSession.mode != "offline" or not FileAccess.file_exists(GameState.SAVE_PATH)
 
-func _on_signaling_code_ready(kind: String, code: String) -> void:
-	if kind == "offer" and is_instance_valid(join_window) and client_offer_output != null:
-		client_offer_output.text = code
-		_refresh_network_status()
-	elif kind == "answer" and is_instance_valid(host_window) and host_answer_output != null:
+func _on_room_code_ready(code: String) -> void:
+	if is_instance_valid(host_window) and host_answer_output != null:
 		host_answer_output.text = code
 		_refresh_network_status()
 
@@ -464,18 +461,15 @@ func _show_host_window() -> void:
 	host_window = Window.new(); host_window.title = "P2Pホスト設定"; host_window.size = Vector2i(700, 610); host_window.transient = true; add_child(host_window)
 	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); host_window.add_child(box)
 	box.add_child(_label("ホストとして友人を招待", 20, GOLD))
-	var hint := _rich(); hint.text = "開始を押した後、参加者が作った招待コードを受け取り、下欄に貼って接続します。生成された応答コードを相手に返してください。コードの交換には任意のメッセージアプリ等を使います。"; box.add_child(hint)
-	var start := _button("ホストを開始"); start.pressed.connect(func(): NetworkSession.start_host()); box.add_child(start)
-	box.add_child(_label("参加者の招待コード", 13, GOLD))
-	host_offer_input = TextEdit.new(); host_offer_input.custom_minimum_size.y = 115; host_offer_input.placeholder_text = "参加者から受け取ったコードを貼り付け"; _configure_code_box(host_offer_input); box.add_child(host_offer_input)
-	var accept := _button("招待コードを受け付ける"); accept.pressed.connect(func():
-		if not NetworkSession.accept_offer(host_offer_input.text):
-			_set_network_error("招待コードを読み取れないか、接続上限に達しています。")
-	)
-	box.add_child(accept)
-	box.add_child(_label("相手に返す応答コード", 13, GOLD))
-	host_answer_output = TextEdit.new(); host_answer_output.custom_minimum_size.y = 115; host_answer_output.editable = false; _configure_code_box(host_answer_output); box.add_child(host_answer_output)
-	var copy := _button("応答コードをコピー"); copy.pressed.connect(func(): DisplayServer.clipboard_set(host_answer_output.text)); box.add_child(copy)
+	var hint := _rich(); hint.text = "部屋を作ると招待コードが表示されます。そのコードを友人に共有してください。ゲームデータはホストから参加者へWebRTCで直接送られます。"; box.add_child(hint)
+	var start := _button("招待部屋を作成"); start.pressed.connect(func():
+		if not NetworkSession.start_host(): _set_network_error(NetworkSession.status)
+	); box.add_child(start)
+	box.add_child(_label("参加者に共有する招待コード", 13, GOLD))
+	host_answer_output = TextEdit.new(); host_answer_output.custom_minimum_size.y = 68; host_answer_output.editable = false; host_answer_output.placeholder_text = "部屋を作成するとコードが表示されます"; _configure_code_box(host_answer_output); box.add_child(host_answer_output)
+	var copy := _button("招待コードをコピー"); copy.pressed.connect(func():
+		if not host_answer_output.text.is_empty(): DisplayServer.clipboard_set(host_answer_output.text)
+	); box.add_child(copy)
 	var close := _button("閉じる"); close.pressed.connect(host_window.queue_free); box.add_child(close)
 	host_window.close_requested.connect(host_window.queue_free); host_window.popup_centered()
 
@@ -484,19 +478,14 @@ func _show_join_window() -> void:
 	join_window = Window.new(); join_window.title = "P2Pオンライン参加"; join_window.size = Vector2i(700, 610); join_window.transient = true; add_child(join_window)
 	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); join_window.add_child(box)
 	box.add_child(_label("ホストと直接接続", 20, GOLD))
-	var hint := _rich(); hint.text = "招待コードを作成してホストへ送り、ホストから受け取った応答コードを下欄に貼ります。接続後に領地と領主を選びます。"; box.add_child(hint)
-	var create := _button("招待コードを作成"); create.pressed.connect(func():
-		if not NetworkSession.start_client_offer():
-			_set_network_error(NetworkSession.status)
+	var hint := _rich(); hint.text = "ホストから受け取った招待コードを入力して参加します。接続後にマップから本拠地を選び、領主を作成してください。"; box.add_child(hint)
+	var code_input := LineEdit.new(); code_input.placeholder_text = "招待コード"; code_input.max_length = 10; box.add_child(code_input)
+	code_input.text_changed.connect(func(value: String):
+		var normalized := value.to_upper().replace(" ", "")
+		if normalized != value: code_input.text = normalized
 	)
-	box.add_child(create)
-	client_offer_output = TextEdit.new(); client_offer_output.custom_minimum_size.y = 115; client_offer_output.editable = false; _configure_code_box(client_offer_output); box.add_child(client_offer_output)
-	var copy := _button("招待コードをコピー"); copy.pressed.connect(func(): DisplayServer.clipboard_set(client_offer_output.text)); box.add_child(copy)
-	box.add_child(_label("ホストから受け取った応答コード", 13, GOLD))
-	client_answer_input = TextEdit.new(); client_answer_input.custom_minimum_size.y = 115; client_answer_input.placeholder_text = "応答コードを貼り付け"; _configure_code_box(client_answer_input); box.add_child(client_answer_input)
-	var connect_button := _button("ホストに接続"); connect_button.pressed.connect(func():
-		if not NetworkSession.accept_answer(client_answer_input.text):
-			_set_network_error("応答コードを読み取れません。")
+	var connect_button := _button("招待コードで参加"); connect_button.pressed.connect(func():
+		if not NetworkSession.join_room(code_input.text): _set_network_error(NetworkSession.status)
 	)
 	box.add_child(connect_button)
 	var close := _button("閉じる"); close.pressed.connect(join_window.queue_free); box.add_child(close)

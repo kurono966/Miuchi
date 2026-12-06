@@ -1,0 +1,13 @@
+{
+  "name": "miuchi-p2p-signaling",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Room codes and WebRTC signaling for Miuchi; gameplay stays peer-to-peer.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
