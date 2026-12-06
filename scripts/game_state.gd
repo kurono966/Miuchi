@@ -11,6 +11,7 @@ const PERSON_NAMES := {"p1":"エドマンド・アシュフォード", "p2":"マ
 const PERSON_TRAITS := {"p1":"誠実・野心家", "p2":"忍耐強い・博識", "p3":"勇敢・公正", "p4":"機知に富む・慈悲深い", "p5":"慎重・抜け目ない", "p6":"外交的・忍耐強い", "p7":"好奇心旺盛・勇敢", "p8":"野心家・狡猾", "p9":"観察眼・親切"}
 const COUNTY_NAMES := {"c1":"アシュフォード", "c2":"メアベール", "c3":"ノースウォッチ", "c4":"ウィクリフ", "c5":"フェンマーチ", "c6":"グレイフェン", "c7":"レイヴンズムーア"}
 const COUNTY_SITES := {"c1":"領主の城", "c2":"市場町", "c3":"山城", "c4":"城壁都市", "c5":"川辺の村", "c6":"見張り塔", "c7":"農村"}
+const CHILD_GIVEN_NAMES := ["ウィリアム", "エリザベス", "ジョン", "マーガレット", "ヘンリー", "キャサリン", "エドワード", "アン", "リチャード", "ジョーン", "トマス", "セシリー", "ロバート", "エレノア", "ジェフリー", "アリス"]
 var year: int = 1066
 var selected_person: String = "p1"
 var houses: Dictionary = {}
@@ -59,6 +60,7 @@ func advance_year() -> void:
 	year += 1
 	_collect_taxes()
 	_run_cpu_actions()
+	_run_cpu_marriages()
 	var deaths: Array[String] = []
 	for id in people:
 		var p: Dictionary = people[id]
@@ -66,6 +68,7 @@ func advance_year() -> void:
 			p.age += 1
 			if p.age >= int(p.max_age): deaths.append(id)
 	for id in deaths: _kill_and_inherit(id)
+	_run_births()
 	log.push_front("%d年。冬の間に%d人が亡くなった。" % [year, deaths.size()])
 	if log.size() > 60: log.resize(60)
 	state_changed.emit()
@@ -157,6 +160,108 @@ func _upgrade_county(county_id: String, house_id: String) -> void:
 	county.development = int(county.development) + 1
 	county.income = int(county.income) + 2
 	log.push_front("%s家は%sを開発した（開発度%d）。" % [house.name, county.name, county.development])
+
+func marriage_candidates_for(person_id: String) -> Array[String]:
+	var candidates: Array[String] = []
+	if not people.has(person_id): return candidates
+	var proposer: Dictionary = people[person_id]
+	if not proposer.alive or int(proposer.age) < 16 or str(proposer.spouse) != "": return candidates
+	if str(proposer.house) != PLAYER_HOUSE_ID: return candidates
+	for candidate_id in people:
+		var candidate: Dictionary = people[candidate_id]
+		if not candidate.alive or int(candidate.age) < 16 or str(candidate.spouse) != "": continue
+		if str(candidate.house) == PLAYER_HOUSE_ID or candidate.sex == proposer.sex: continue
+		if absi(int(candidate.age) - int(proposer.age)) > 20: continue
+		candidates.append(str(candidate_id))
+	candidates.sort_custom(func(a, b):
+		var age_gap_a := absi(int(people[a].age) - int(proposer.age))
+		var age_gap_b := absi(int(people[b].age) - int(proposer.age))
+		if age_gap_a == age_gap_b: return a < b
+		return age_gap_a < age_gap_b
+	)
+	return candidates
+
+func propose_marriage(proposer_id: String, candidate_id: String) -> bool:
+	if not marriage_candidates_for(proposer_id).has(candidate_id): return false
+	if _house_accepts_marriage(proposer_id, candidate_id):
+		_form_marriage(proposer_id, candidate_id)
+		log.push_front("%sと%sの婚姻が成立した。両家の結びつきが強まった。" % [people[proposer_id].name, people[candidate_id].name])
+	else:
+		log.push_front("%s家は%sからの縁談を断った。" % [houses[people[candidate_id].house].name, people[proposer_id].name])
+	state_changed.emit()
+	return true
+
+func _house_accepts_marriage(proposer_id: String, candidate_id: String) -> bool:
+	var candidate: Dictionary = people[candidate_id]
+	var house_id := str(candidate.house)
+	var house: Dictionary = houses.get(house_id, {})
+	var county_count := 0
+	for county in counties.values():
+		if house_of(str(county.holder)) == house_id: county_count += 1
+	var age_gap := absi(int(people[proposer_id].age) - int(candidate.age))
+	var score := county_count * 2 + int(house.get("treasury", 0)) / 15
+	if age_gap <= 10: score += 4
+	elif age_gap <= 15: score += 2
+	else: score -= 2
+	var threshold := 8
+	if str(house.get("personality", "")) == "慎重派": threshold = 10
+	return score >= threshold
+
+func _form_marriage(first_id: String, second_id: String) -> void:
+	people[first_id].spouse = second_id
+	people[second_id].spouse = first_id
+
+func _run_cpu_marriages() -> void:
+	var eligible: Array[String] = []
+	for person_id in people:
+		var person: Dictionary = people[person_id]
+		if str(person.house) != PLAYER_HOUSE_ID and person.alive and int(person.age) >= 16 and str(person.spouse) == "":
+			eligible.append(str(person_id))
+	eligible.sort()
+	for i in range(eligible.size()):
+		var first_id := eligible[i]
+		if str(people[first_id].spouse) != "": continue
+		for j in range(i + 1, eligible.size()):
+			var second_id := eligible[j]
+			if str(people[second_id].spouse) != "": continue
+			if people[first_id].house == people[second_id].house or people[first_id].sex == people[second_id].sex: continue
+			if absi(int(people[first_id].age) - int(people[second_id].age)) > 15: continue
+			if _house_accepts_marriage(first_id, second_id) and _house_accepts_marriage(second_id, first_id):
+				_form_marriage(first_id, second_id)
+				log.push_front("NPCの縁談がまとまり、%sと%sが結婚した。" % [people[first_id].name, people[second_id].name])
+				break
+
+func _run_births() -> void:
+	var mothers: Array[String] = []
+	for person_id in people:
+		var person: Dictionary = people[person_id]
+		if person.sex == "F" and person.alive and int(person.age) >= 18 and int(person.age) <= 40 and person.children.size() < 4 and str(person.spouse) != "":
+			mothers.append(str(person_id))
+	mothers.sort()
+	for mother_id in mothers:
+		var mother: Dictionary = people[mother_id]
+		var father_id := str(mother.spouse)
+		if not people.has(father_id) or not people[father_id].alive or int(people[father_id].age) < 18: continue
+		if (year + int(mother_id.substr(1))) % 3 != 0: continue
+		_create_child(father_id, mother_id)
+
+func _create_child(father_id: String, mother_id: String) -> void:
+	var serial := people.size() + 1
+	var child_id := "p%d" % serial
+	while people.has(child_id):
+		serial += 1
+		child_id = "p%d" % serial
+	var father: Dictionary = people[father_id]
+	var mother: Dictionary = people[mother_id]
+	var house_id := str(father.house)
+	var house_name := str(houses.get(house_id, {}).get("name", "辺境"))
+	var surname := house_name.trim_suffix("家")
+	var given_name: String = CHILD_GIVEN_NAMES[(serial - 1) % CHILD_GIVEN_NAMES.size()]
+	var sex := "F" if serial % 2 == 0 else "M"
+	people[child_id] = {"name":given_name + "・" + surname,"age":0,"sex":sex,"house":house_id,"father":father_id,"mother":mother_id,"spouse":"","children":[],"alive":true,"max_age":74 + (serial * 7 % 11),"traits":"健やか","titles":[]}
+	father.children.append(child_id)
+	mother.children.append(child_id)
+	log.push_front("%sと%sの子、%sが誕生した。" % [father.name, mother.name, people[child_id].name])
 
 func save_game() -> bool:
 	var save_counties: Dictionary = counties.duplicate(true)

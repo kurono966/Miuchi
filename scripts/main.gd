@@ -13,6 +13,8 @@ var save_button: Button
 var load_button: Button
 var invest_button: Button
 var treasury_label: Label
+var marriage_option: OptionButton
+var marriage_button: Button
 
 func _ready() -> void:
 	var ui_theme := Theme.new()
@@ -49,6 +51,9 @@ func _build_ui() -> void:
 	var separator := HSeparator.new(); side.add_child(separator)
 	var ph := _label("アシュフォード家", 12, GOLD); side.add_child(ph)
 	info_label = _rich(); info_label.custom_minimum_size.y = 90; side.add_child(info_label)
+	side.add_child(_label("婚姻・縁談", 12, GOLD))
+	marriage_option = OptionButton.new(); marriage_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL; side.add_child(marriage_option)
+	marriage_button = _button("選んだ人物に縁談を申し込む"); marriage_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; marriage_button.pressed.connect(_propose_marriage); side.add_child(marriage_button)
 	var family_scroll := ScrollContainer.new(); family_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; side.add_child(family_scroll)
 	family_label = _rich(); family_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; family_scroll.add_child(family_label)
 	var bottom := HBoxContainer.new(); bottom.custom_minimum_size.y = 145; bottom.add_theme_stylebox_override("panel", _style("#1d2426", 0, 14)); root.add_child(bottom)
@@ -76,8 +81,18 @@ func _refresh() -> void:
 	var selected: Dictionary = GameState.people.get(GameState.selected_person, {})
 	if not selected.is_empty():
 		var house: Dictionary = GameState.houses.get(selected.house, {})
-		info_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %d歳%s\n%s" % [selected.name, house.get("name", ""), selected.age, "  ·  故人" if not selected.alive else "", selected.traits]
+		var marital_status := "配偶者：%s" % _person_name(str(selected.spouse)) if str(selected.spouse) != "" else "配偶者なし"
+		info_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %d歳%s\n%s\n%s" % [selected.name, house.get("name", ""), selected.age, "  ·  故人" if not selected.alive else "", selected.traits, marital_status]
 		family_label.text = _family_text(GameState.selected_person)
+		marriage_option.clear()
+		var candidates := GameState.marriage_candidates_for(GameState.selected_person)
+		for candidate_id in candidates:
+			var candidate: Dictionary = GameState.people[candidate_id]
+			var candidate_house: Dictionary = GameState.houses.get(candidate.house, {})
+			marriage_option.add_item("%s（%s・%d歳）" % [candidate.name, candidate_house.get("name", "一族"), candidate.age])
+			marriage_option.set_item_metadata(marriage_option.item_count - 1, candidate_id)
+		marriage_option.disabled = candidates.is_empty()
+		marriage_button.disabled = candidates.is_empty()
 	log_label.text = "[color=#d5b46a]年代記[/color]     " + "     ·     ".join(GameState.log.slice(0, 3))
 	save_button.text = "年代記を保存"
 	load_button.disabled = not FileAccess.file_exists(GameState.SAVE_PATH)
@@ -91,7 +106,7 @@ func _family_text(id: String) -> String:
 	rows += "\n[color=#d5b46a]子供[/color]\n"
 	for child in p.children:
 		var cp: Dictionary = GameState.people.get(child, {})
-		if not cp.is_empty(): rows += "• %s  ·  %d歳%s\n" % [cp.name, cp.age, "  （故人）" if not cp.alive else ""]
+		if not cp.is_empty(): rows += "• [url=%s]%s[/url]  ·  %d歳%s\n" % [child, cp.name, cp.age, "  （故人）" if not cp.alive else ""]
 	if p.children.is_empty(): rows += "子供はいません。\n"
 	rows += "\n[color=#d5b46a]人物を選択[/color]\n"
 	for person_id in GameState.people:
@@ -102,7 +117,8 @@ func _family_text(id: String) -> String:
 
 func _person_name(id: String) -> String:
 	var p: Dictionary = GameState.people.get(id, {})
-	return str(p.get("name", "不明")) + ("  †" if not p.get("alive", false) else "")
+	if p.is_empty(): return "不明"
+	return "[url=%s]%s%s[/url]" % [id, str(p.get("name", "不明")), "  †" if not p.get("alive", false) else ""]
 
 func _on_county_clicked(id: String) -> void:
 	map_view.selected_county = id; _refresh()
@@ -118,6 +134,11 @@ func _load() -> void:
 func _invest_selected_county() -> void:
 	if not GameState.invest_in_county(map_view.selected_county):
 		log_label.text = "[color=#e08070]この領地を開発できません。[/color]"
+
+func _propose_marriage() -> void:
+	if marriage_option.item_count == 0: return
+	var candidate_id := str(marriage_option.get_item_metadata(marriage_option.selected))
+	GameState.propose_marriage(GameState.selected_person, candidate_id)
 
 func _button(text: String) -> Button:
 	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); return b
