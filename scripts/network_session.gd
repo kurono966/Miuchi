@@ -149,7 +149,7 @@ func _handle_signaling_message(message_text: String) -> void:
 		"signal":
 			var from_id := int(message.get("from_peer", 0))
 			if message.has("signal"): _apply_remote_signal(from_id, message.signal)
-		"error": _set_status(str(message.get("message", "シグナリングサーバーエラー")))
+		"error": _fail(str(message.get("message", "シグナリングサーバーエラー")))
 		"pong": pass
 
 func _create_host_peer(peer_id: int) -> void:

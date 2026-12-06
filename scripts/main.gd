@@ -40,6 +40,7 @@ var host_offer_input: TextEdit
 var host_answer_output: TextEdit
 var client_offer_output: TextEdit
 var client_answer_input: TextEdit
+var network_modal_status: Label
 
 func _ready() -> void:
 	var ui_theme := Theme.new()
@@ -440,6 +441,7 @@ func _submit_command(command: Dictionary) -> bool:
 	return NetworkSession.submit_player_command(command)
 
 func _refresh_network_status() -> void:
+	if network_modal_status != null and is_instance_valid(network_modal_status): network_modal_status.text = NetworkSession.status
 	if network_button != null and is_instance_valid(network_button): network_button.text = "切断" if NetworkSession.mode != "offline" else "P2P対戦"
 	if campaign_label != null and is_instance_valid(campaign_label) and NetworkSession.mode != "offline":
 		campaign_label.text = NetworkSession.status
@@ -462,6 +464,7 @@ func _show_host_window() -> void:
 	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); host_window.add_child(box)
 	box.add_child(_label("ホストとして友人を招待", 20, GOLD))
 	var hint := _rich(); hint.text = "部屋を作ると招待コードが表示されます。そのコードを友人に共有してください。ゲームデータはホストから参加者へWebRTCで直接送られます。"; box.add_child(hint)
+	network_modal_status = _label(NetworkSession.status, 13, GOLD); network_modal_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(network_modal_status)
 	var start := _button("招待部屋を作成"); start.pressed.connect(func():
 		if not NetworkSession.start_host(): _set_network_error(NetworkSession.status)
 	); box.add_child(start)
@@ -479,6 +482,7 @@ func _show_join_window() -> void:
 	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); join_window.add_child(box)
 	box.add_child(_label("ホストと直接接続", 20, GOLD))
 	var hint := _rich(); hint.text = "ホストから受け取った招待コードを入力して参加します。接続後にマップから本拠地を選び、領主を作成してください。"; box.add_child(hint)
+	network_modal_status = _label(NetworkSession.status, 13, GOLD); network_modal_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; box.add_child(network_modal_status)
 	var code_input := LineEdit.new(); code_input.placeholder_text = "招待コード"; code_input.max_length = 10; box.add_child(code_input)
 	code_input.text_changed.connect(func(value: String):
 		var normalized := value.to_upper().replace(" ", "")
