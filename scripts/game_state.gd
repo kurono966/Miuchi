@@ -33,6 +33,8 @@ var log: Array[String] = []
 var treaties: Dictionary = {}
 var wars: Dictionary = {}
 var pending_event: Dictionary = {}
+var network_multiplayer := false
+var human_house_ids: Array[String] = []
 
 func _ready() -> void:
 	new_game()
@@ -40,6 +42,8 @@ func _ready() -> void:
 func new_game() -> void:
 	year = 1066
 	player_house_id = DEFAULT_PLAYER_HOUSE_ID
+	human_house_ids = [player_house_id]
+	network_multiplayer = false
 	current_realm_id = "r1"
 	campaign_started = false
 	campaign_status = "setup"
@@ -109,6 +113,7 @@ func start_campaign(realm_id: String, lord_id: String) -> bool:
 	new_game()
 	current_realm_id = realm_id
 	player_house_id = house_id
+	human_house_ids = [house_id]
 	campaign_started = true
 	campaign_status = "active"
 	campaign_start_year = year
@@ -143,6 +148,7 @@ func start_custom_campaign(county_id: String, ruler_name: String, house_name: St
 	people[person_id] = {"name":clean_ruler,"age":25,"sex":sex,"house":house_id,"father":"","mother":"","spouse":"","children":[],"alive":true,"max_age":75,"traits":"野心家・統治者","titles":[str(counties[county_id].name)]}
 	counties[county_id].holder = person_id
 	player_house_id = house_id
+	human_house_ids = [house_id]
 	for other_house in houses:
 		if str(other_house) == house_id: continue
 		var location := str(houses[other_house].get("army_location", ""))
@@ -162,6 +168,27 @@ func start_custom_campaign(county_id: String, ruler_name: String, house_name: St
 
 func house_of(person_id: String) -> String:
 	return str(people.get(person_id, {}).get("house", ""))
+
+func create_network_player(county_id: String, peer_id: int, ruler_name: String, house_name: String, sex: String) -> String:
+	if not network_multiplayer or not counties.has(county_id) or sex not in ["M", "F"]: return ""
+	if ruler_name.strip_edges().is_empty() or house_name.strip_edges().is_empty(): return ""
+	for human_house in human_house_ids:
+		for county in counties.values():
+			if house_of(str(county.holder)) == human_house and str(county.name) == str(counties[county_id].name): return ""
+	var house_id := "h_net_%d" % peer_id
+	var person_id := "p_net_%d" % peer_id
+	if houses.has(house_id) or people.has(person_id): return ""
+	var clean_house := house_name.strip_edges()
+	if not clean_house.ends_with("家"): clean_house += "家"
+	var colors := ["#537c73", "#7b638f", "#9a7045", "#526a9a", "#8a5e63"]
+	var color: String = colors[(peer_id - 2) % colors.size()]
+	houses[house_id] = {"name":clean_house,"color":color,"head":person_id,"treasury":35,"personality":"野心家","inheritance_law":"primogeniture","designated_heir":"","levies":300,"army_location":county_id}
+	people[person_id] = {"name":ruler_name.strip_edges(),"age":25,"sex":sex,"house":house_id,"father":"","mother":"","spouse":"","children":[],"alive":true,"max_age":75,"traits":"野心家・統治者","titles":[str(counties[county_id].name)]}
+	counties[county_id].holder = person_id
+	human_house_ids.append(house_id)
+	log.push_front("%sの地で%s家が旗揚げした。" % [counties[county_id].name, clean_house])
+	state_changed.emit()
+	return house_id
 
 func advance_year() -> void:
 	if not campaign_started or campaign_status != "active": return
@@ -211,6 +238,7 @@ func execute_command(actor_house_id: String, command: Dictionary) -> bool:
 	return false
 
 func _update_campaign_status() -> void:
+	if network_multiplayer: return
 	var living_members := 0
 	var owned_counties := 0
 	for person in people.values():
@@ -421,7 +449,7 @@ func _run_cpu_diplomacy() -> void:
 			var key := _pair_key(first, second)
 			if wars.has(key): continue
 			var relation: Dictionary = treaties.get(key, {"opinion":0,"alliance":false,"non_aggression":false})
-			if int(relation.opinion) >= 25 and not bool(relation.alliance) and (first == player_house_id or second == player_house_id):
+			if int(relation.opinion) >= 25 and not bool(relation.alliance) and (first == player_house_id or second == player_house_id) and not human_house_ids.has(first) and not human_house_ids.has(second):
 				relation.alliance = true
 				treaties[key] = relation
 				log.push_front("%sは%sからの関係改善を受け入れ、同盟が成立した。" % [houses[second].name if first == player_house_id else houses[first].name, houses[first].name if first == player_house_id else houses[second].name])
@@ -429,7 +457,7 @@ func _run_cpu_diplomacy() -> void:
 func _run_cpu_wars() -> void:
 	var ids: Array[String] = []
 	for house_id in houses:
-		if str(house_id) != player_house_id: ids.append(str(house_id))
+		if not human_house_ids.has(str(house_id)): ids.append(str(house_id))
 	ids.sort()
 	for house_id in ids:
 		var active_key := ""
@@ -538,7 +566,7 @@ func _collect_taxes() -> void:
 func _run_cpu_actions() -> void:
 	var cpu_houses: Array[String] = []
 	for house_id in houses:
-		if str(house_id) != player_house_id: cpu_houses.append(str(house_id))
+		if not human_house_ids.has(str(house_id)): cpu_houses.append(str(house_id))
 	cpu_houses.sort()
 	for house_id in cpu_houses:
 		if int(houses[house_id].get("treasury", 0)) < DEVELOPMENT_COST: continue
@@ -626,7 +654,7 @@ func _run_cpu_marriages() -> void:
 	var eligible: Array[String] = []
 	for person_id in people:
 		var person: Dictionary = people[person_id]
-		if str(person.house) != player_house_id and person.alive and int(person.age) >= 16 and str(person.spouse) == "":
+		if not human_house_ids.has(str(person.house)) and person.alive and int(person.age) >= 16 and str(person.spouse) == "":
 			eligible.append(str(person_id))
 	eligible.sort()
 	for i in range(eligible.size()):
@@ -675,16 +703,54 @@ func _create_child(father_id: String, mother_id: String) -> void:
 	log.push_front("%sと%sの子、%sが誕生した。" % [father.name, mother.name, people[child_id].name])
 
 func save_game() -> bool:
-	var save_counties: Dictionary = counties.duplicate(true)
-	for county_id in save_counties:
-		var encoded_points: Array = []
-		for point in save_counties[county_id].points:
-			encoded_points.append([point.x, point.y])
-		save_counties[county_id].points = encoded_points
-	var data := {"version":6,"year":year,"houses":houses,"people":people,"counties":save_counties,"log":log,"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year,"treaties":treaties,"wars":wars,"pending_event":pending_event}
+	var data := network_snapshot()
+	data["version"] = 7
+	data["network_multiplayer"] = false
+	data["human_house_ids"] = [player_house_id]
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null: return false
 	file.store_string(JSON.stringify(data))
+	return true
+
+func network_snapshot() -> Dictionary:
+	var saved_counties: Dictionary = counties.duplicate(true)
+	for county_id in saved_counties:
+		var encoded: Array = []
+		for point in saved_counties[county_id].get("points", []):
+			encoded.append([point.x, point.y] if point is Vector2 else point)
+		saved_counties[county_id].points = encoded
+	return {"version":7,"year":year,"houses":houses.duplicate(true),"people":people.duplicate(true),"counties":saved_counties,"log":log.duplicate(),"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year,"treaties":treaties.duplicate(true),"wars":wars.duplicate(true),"pending_event":pending_event.duplicate(true),"realms":realms.duplicate(true),"network_multiplayer":network_multiplayer,"human_house_ids":human_house_ids.duplicate()}
+
+func apply_network_snapshot(data: Dictionary, local_house: String = "") -> bool:
+	if not data.has("people") or not data.has("counties") or not data.has("houses"): return false
+	year = int(data.get("year", 1066))
+	houses = data.get("houses", {}).duplicate(true)
+	people = data.get("people", {}).duplicate(true)
+	counties = data.get("counties", {}).duplicate(true)
+	realms = data.get("realms", {}).duplicate(true)
+	for county_id in counties:
+		var points: Array = []
+		for point in counties[county_id].get("points", []):
+			if point is Array and point.size() == 2: points.append(Vector2(float(point[0]), float(point[1])))
+			elif point is Vector2: points.append(point)
+		counties[county_id].points = points
+	current_realm_id = str(data.get("realm_id", "r1"))
+	player_house_id = local_house if local_house != "" else str(data.get("player_house_id", DEFAULT_PLAYER_HOUSE_ID))
+	campaign_started = bool(data.get("campaign_started", true))
+	campaign_status = str(data.get("campaign_status", "active"))
+	campaign_start_year = int(data.get("campaign_start_year", 1066))
+	treaties = data.get("treaties", {}).duplicate(true)
+	wars = data.get("wars", {}).duplicate(true)
+	pending_event = data.get("pending_event", {}).duplicate(true)
+	log.clear()
+	for entry in data.get("log", []): log.append(str(entry))
+	network_multiplayer = true
+	human_house_ids.clear()
+	for id in data.get("human_house_ids", []): human_house_ids.append(str(id))
+	if local_house != "" and not human_house_ids.has(local_house): human_house_ids.append(local_house)
+	if not houses.has(player_house_id): return false
+	selected_person = str(houses[player_house_id].get("head", data.get("selected_person", "")))
+	state_changed.emit()
 	return true
 
 func load_game() -> bool:

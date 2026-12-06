@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.6")
 [autoload]
 
 GameState="*res://scripts/game_state.gd"
+NetworkSession="*res://scripts/network_session.gd"
 
 [display]
 

@@ -32,6 +32,13 @@ var move_army_button: Button
 var layer_option: OptionButton
 var event_window: Window
 var game_ui_built := false
+var network_button: Button
+var host_window: Window
+var join_window: Window
+var host_offer_input: TextEdit
+var host_answer_output: TextEdit
+var client_offer_output: TextEdit
+var client_answer_input: TextEdit
 
 func _ready() -> void:
 	var ui_theme := Theme.new()
@@ -39,6 +46,9 @@ func _ready() -> void:
 	ui_theme.default_font_size = 14
 	theme = ui_theme
 	GameState.state_changed.connect(_on_state_changed)
+	NetworkSession.status_changed.connect(_refresh_network_status)
+	NetworkSession.signaling_code_ready.connect(_on_signaling_code_ready)
+	NetworkSession.house_selection_requested.connect(_show_house_selection)
 	_build_start_screen()
 
 func _build_start_screen() -> void:
@@ -65,6 +75,7 @@ func _build_start_screen() -> void:
 	var rules := _rich(); rules.size_flags_vertical = Control.SIZE_EXPAND_FILL; rules.text = "選んだ領地の現在の領主に代わって、新しい家が旗揚げします。隣国との外交・戦争、婚姻、相続を使い、家を発展させましょう。"; setup.add_child(rules)
 	var begin := _button("この地で家を興す"); begin.size_flags_horizontal = Control.SIZE_EXPAND_FILL; begin.custom_minimum_size.y = 50; begin.pressed.connect(_start_custom_campaign); setup.add_child(begin)
 	var resume := _button("保存した年代記を続ける"); resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL; resume.pressed.connect(_continue_campaign); resume.disabled = not FileAccess.file_exists(GameState.SAVE_PATH); panel.add_child(resume)
+	var online := _button("オンラインに参加する"); online.size_flags_horizontal = Control.SIZE_EXPAND_FILL; online.pressed.connect(_show_join_window); panel.add_child(online)
 	var hint := _label("領地をクリックして本拠地を選択　・　ホイールで拡大縮小", 12, MUTED); hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(hint)
 	_refresh_start_county()
 
@@ -121,7 +132,8 @@ func _build_game_ui() -> void:
 	treasury_label = _label("国庫 0金貨", 13, Color("#e8e1d1")); header.add_child(treasury_label)
 	save_button = _button("年代記を保存"); save_button.pressed.connect(_save); header.add_child(save_button)
 	load_button = _button("年代記を読込"); load_button.pressed.connect(_load); header.add_child(load_button)
-	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): GameState.execute_player_command({"type":"advance_year"})); header.add_child(advance_button)
+	network_button = _button("P2P対戦"); network_button.pressed.connect(_show_host_window); header.add_child(network_button)
+	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): NetworkSession.mark_ready()); header.add_child(advance_button)
 	var body := HBoxContainer.new(); body.size_flags_vertical = Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation", 0); root.add_child(body)
 	var map_frame := PanelContainer.new(); map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_theme_stylebox_override("panel", _style("#293133", 0, 0)); body.add_child(map_frame)
 	map_view = MapView.new(); map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_child(map_view); map_view.county_clicked.connect(_on_county_clicked)
@@ -149,7 +161,7 @@ func _build_game_ui() -> void:
 	var gift_button := _button("贈与 10"); gift_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gift_button.pressed.connect(func(): _diplomacy("gift")); diplomacy_row.add_child(gift_button)
 	army_label = _label("兵力 0", 12, Color("#e8e1d1")); side.add_child(army_label)
 	var army_row := HBoxContainer.new(); side.add_child(army_row)
-	var recruit_button := _button("徴兵 100（10金貨）"); recruit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; recruit_button.pressed.connect(func(): GameState.execute_player_command({"type":"recruit","amount":100})); army_row.add_child(recruit_button)
+	var recruit_button := _button("徴兵 100（10金貨）"); recruit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; recruit_button.pressed.connect(func(): _submit_command({"type":"recruit","amount":100})); army_row.add_child(recruit_button)
 	var war_button := _button("宣戦 / 和平"); war_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; war_button.pressed.connect(_toggle_war); army_row.add_child(war_button)
 	move_army_button = _button("選択領へ軍を移動"); move_army_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; move_army_button.pressed.connect(_move_army_to_selected); side.add_child(move_army_button)
 	invasion_button = _button("選択領へ侵攻"); invasion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; invasion_button.pressed.connect(_invade_selected_county); side.add_child(invasion_button)
@@ -159,7 +171,7 @@ func _build_game_ui() -> void:
 	var bottom := HBoxContainer.new(); bottom.custom_minimum_size.y = 145; bottom.add_theme_stylebox_override("panel", _style("#1d2426", 0, 14)); root.add_child(bottom)
 	var legend := VBoxContainer.new(); legend.custom_minimum_size.x = 260; legend.add_child(_label("地図の見方", 12, GOLD)); legend.add_child(_label("◆  一族の本拠地　・　● 軍の位置", 13, Color("#d8d1c0"))); legend.add_child(_label("領地の色は選択レイヤーで変わります", 12, MUTED)); legend.add_child(_label("領地を選ぶと詳細を表示します", 12, MUTED)); bottom.add_child(legend)
 	log_label = _rich(); log_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL; bottom.add_child(log_label)
-	var footer := Label.new(); footer.text = "  %s年代記     •     シングルプレイ     •     年ごとに経済・外交・軍事・継承を処理" % GameState.houses[GameState.player_house_id].name; footer.custom_minimum_size.y = 25; footer.add_theme_color_override("font_color", MUTED); footer.add_theme_font_size_override("font_size", 10); root.add_child(footer)
+	var footer := Label.new(); footer.text = "  %s年代記     •     P2Pではホストが世界状態を管理     •     全員の準備完了で年を進行" % GameState.houses[GameState.player_house_id].name; footer.custom_minimum_size.y = 25; footer.add_theme_color_override("font_color", MUTED); footer.add_theme_font_size_override("font_size", 10); root.add_child(footer)
 
 func _refresh() -> void:
 	if not is_node_ready() or not GameState.campaign_started or not game_ui_built: return
@@ -172,7 +184,9 @@ func _refresh() -> void:
 	elif GameState.campaign_status == "victory": campaign_label.text = "20年・3領地を達成"
 	elif GameState.campaign_status == "survived": campaign_label.text = "家系存続・領地目標未達"
 	else: campaign_label.text = "年代記は途絶えた"
-	advance_button.disabled = GameState.campaign_status != "active"
+	advance_button.disabled = GameState.campaign_status != "active" or NetworkSession.local_ready or (NetworkSession.mode == "client" and NetworkSession.local_house_id == "")
+	advance_button.text = "準備完了  ✓" if NetworkSession.mode != "offline" else "年を進める  ›"
+	if network_button != null: network_button.text = "切断" if NetworkSession.mode != "offline" else "P2P対戦"
 	map_view.queue_redraw()
 	if layer_option != null: map_view.display_layer = str(layer_option.get_item_metadata(layer_option.selected))
 	var player_gold := int(GameState.houses.get(GameState.player_house_id, {}).get("treasury", 0))
@@ -225,8 +239,9 @@ func _refresh() -> void:
 		move_army_button.disabled = not GameState.COUNTY_NEIGHBORS.get(army_location, []).has(map_view.selected_county) or GameState.house_of(str(GameState.counties.get(map_view.selected_county, {}).get("holder", ""))) != GameState.player_house_id
 	log_label.text = "[color=#d5b46a]年代記[/color]     " + "     ·     ".join(GameState.log.slice(0, 3))
 	save_button.text = "年代記を保存"
-	load_button.disabled = not FileAccess.file_exists(GameState.SAVE_PATH)
-	if not GameState.pending_event.is_empty() and event_window == null: _show_pending_event()
+	save_button.disabled = NetworkSession.mode == "client"
+	load_button.disabled = NetworkSession.mode != "offline" or not FileAccess.file_exists(GameState.SAVE_PATH)
+	if not GameState.pending_event.is_empty() and event_window == null and NetworkSession.mode != "client": _show_pending_event()
 
 func _family_text(id: String) -> String:
 	var p: Dictionary = GameState.people[id]
@@ -259,13 +274,13 @@ func _on_layer_selected(index: int) -> void:
 	map_view.queue_redraw()
 
 func _move_army_to_selected() -> void:
-	GameState.execute_player_command({"type":"move_army","county_id":map_view.selected_county})
+	_submit_command({"type":"move_army","county_id":map_view.selected_county})
 
 func _set_inheritance() -> void:
 	if inheritance_option.selected < 0: return
 	var law := str(inheritance_option.get_item_metadata(inheritance_option.selected))
 	var heir_id := str(heir_option.get_item_metadata(heir_option.selected)) if heir_option.item_count > 0 else ""
-	GameState.execute_player_command({"type":"inheritance","law":law,"heir_id":heir_id})
+	_submit_command({"type":"inheritance","law":law,"heir_id":heir_id})
 
 func _selected_diplomacy_house() -> String:
 	if diplomacy_target == null or diplomacy_target.item_count == 0: return ""
@@ -274,16 +289,16 @@ func _selected_diplomacy_house() -> String:
 
 func _diplomacy(action: String) -> void:
 	var target := _selected_diplomacy_house()
-	if target != "": GameState.execute_player_command({"type":"diplomacy","target_house":target,"action":action})
+	if target != "": _submit_command({"type":"diplomacy","target_house":target,"action":action})
 
 func _toggle_war() -> void:
 	var target := _selected_diplomacy_house()
 	if target == "": return
 	var key := GameState._pair_key(GameState.player_house_id, target)
 	if GameState.wars.has(key):
-		GameState.execute_player_command({"type":"peace","target_house":target})
+		_submit_command({"type":"peace","target_house":target})
 	else:
-		GameState.execute_player_command({"type":"declare_war","target_house":target})
+		_submit_command({"type":"declare_war","target_house":target})
 
 func _can_invade(county_id: String) -> bool:
 	if not GameState.counties.has(county_id): return false
@@ -295,7 +310,7 @@ func _can_invade(county_id: String) -> bool:
 	return GameState.house_of(str(GameState.counties.get(army_location, {}).get("holder", ""))) == GameState.player_house_id and GameState.COUNTY_NEIGHBORS.get(army_location, []).has(county_id)
 
 func _invade_selected_county() -> void:
-	GameState.execute_player_command({"type":"attack","county_id":map_view.selected_county})
+	_submit_command({"type":"attack","county_id":map_view.selected_county})
 
 func _open_family_tree() -> void:
 	var window := Window.new()
@@ -379,27 +394,124 @@ func _show_pending_event() -> void:
 func _resolve_pending_event(choice: String) -> void:
 	var closing_window := event_window
 	event_window = null
-	if not GameState.execute_player_command({"type":"event","choice":choice}):
+	if not _submit_command({"type":"event","choice":choice}):
 		event_window = closing_window
 		return
 	if is_instance_valid(closing_window): closing_window.queue_free()
 
 func _save() -> void:
+	if NetworkSession.mode == "client": return
 	if GameState.save_game(): log_label.text = "[color=#d5b46a]年代記をこの端末に保存しました。[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
 	else: log_label.text = "[color=#e08070]年代記を保存できませんでした。[/color]"
 
 func _load() -> void:
+	if NetworkSession.mode != "offline": return
 	if not GameState.load_game(): log_label.text = "[color=#e08070]読み込める年代記が見つかりません。[/color]"
 	else: _refresh()
 
 func _invest_selected_county() -> void:
-	if not GameState.execute_player_command({"type":"invest","county_id":map_view.selected_county}):
+	if not _submit_command({"type":"invest","county_id":map_view.selected_county}):
 		log_label.text = "[color=#e08070]この領地を開発できません。[/color]"
 
 func _propose_marriage() -> void:
 	if marriage_option.item_count == 0: return
 	var candidate_id := str(marriage_option.get_item_metadata(marriage_option.selected))
-	GameState.execute_player_command({"type":"marriage","person_id":GameState.selected_person,"candidate_id":candidate_id})
+	_submit_command({"type":"marriage","person_id":GameState.selected_person,"candidate_id":candidate_id})
+
+func _submit_command(command: Dictionary) -> bool:
+	return NetworkSession.submit_player_command(command)
+
+func _refresh_network_status() -> void:
+	if network_button != null and is_instance_valid(network_button): network_button.text = "切断" if NetworkSession.mode != "offline" else "P2P対戦"
+	if campaign_label != null and is_instance_valid(campaign_label) and NetworkSession.mode != "offline":
+		campaign_label.text = NetworkSession.status
+	if advance_button != null and is_instance_valid(advance_button):
+		advance_button.disabled = NetworkSession.local_ready or (NetworkSession.mode == "client" and NetworkSession.local_house_id == "")
+	if save_button != null and is_instance_valid(save_button): save_button.disabled = NetworkSession.mode == "client"
+	if load_button != null and is_instance_valid(load_button): load_button.disabled = NetworkSession.mode != "offline" or not FileAccess.file_exists(GameState.SAVE_PATH)
+
+func _on_signaling_code_ready(kind: String, code: String) -> void:
+	if kind == "offer" and is_instance_valid(join_window) and client_offer_output != null:
+		client_offer_output.text = code
+		_refresh_network_status()
+	elif kind == "answer" and is_instance_valid(host_window) and host_answer_output != null:
+		host_answer_output.text = code
+		_refresh_network_status()
+
+func _show_host_window() -> void:
+	if NetworkSession.mode != "offline":
+		NetworkSession.disconnect_session()
+		return
+	if host_window != null and is_instance_valid(host_window): host_window.queue_free()
+	host_window = Window.new(); host_window.title = "P2Pホスト設定"; host_window.size = Vector2i(700, 610); host_window.transient = true; add_child(host_window)
+	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); host_window.add_child(box)
+	box.add_child(_label("ホストとして友人を招待", 20, GOLD))
+	var hint := _rich(); hint.text = "開始を押した後、参加者が作った招待コードを受け取り、下欄に貼って接続します。生成された応答コードを相手に返してください。コードの交換には任意のメッセージアプリ等を使います。"; box.add_child(hint)
+	var start := _button("ホストを開始"); start.pressed.connect(func(): NetworkSession.start_host()); box.add_child(start)
+	box.add_child(_label("参加者の招待コード", 13, GOLD))
+	host_offer_input = TextEdit.new(); host_offer_input.custom_minimum_size.y = 115; host_offer_input.placeholder_text = "参加者から受け取ったコードを貼り付け"; box.add_child(host_offer_input)
+	var accept := _button("招待コードを受け付ける"); accept.pressed.connect(func():
+		if not NetworkSession.accept_offer(host_offer_input.text):
+			_set_network_error("招待コードを読み取れないか、接続上限に達しています。")
+	)
+	box.add_child(accept)
+	box.add_child(_label("相手に返す応答コード", 13, GOLD))
+	host_answer_output = TextEdit.new(); host_answer_output.custom_minimum_size.y = 115; host_answer_output.editable = false; box.add_child(host_answer_output)
+	var copy := _button("応答コードをコピー"); copy.pressed.connect(func(): DisplayServer.clipboard_set(host_answer_output.text)); box.add_child(copy)
+	var close := _button("閉じる"); close.pressed.connect(host_window.queue_free); box.add_child(close)
+	host_window.close_requested.connect(host_window.queue_free); host_window.popup_centered()
+
+func _show_join_window() -> void:
+	if join_window != null and is_instance_valid(join_window): join_window.queue_free()
+	join_window = Window.new(); join_window.title = "P2Pオンライン参加"; join_window.size = Vector2i(700, 610); join_window.transient = true; add_child(join_window)
+	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); join_window.add_child(box)
+	box.add_child(_label("ホストと直接接続", 20, GOLD))
+	var hint := _rich(); hint.text = "招待コードを作成してホストへ送り、ホストから受け取った応答コードを下欄に貼ります。接続後に領地と領主を選びます。"; box.add_child(hint)
+	var create := _button("招待コードを作成"); create.pressed.connect(func():
+		if not NetworkSession.start_client_offer():
+			_set_network_error(NetworkSession.status)
+	)
+	box.add_child(create)
+	client_offer_output = TextEdit.new(); client_offer_output.custom_minimum_size.y = 115; client_offer_output.editable = false; box.add_child(client_offer_output)
+	var copy := _button("招待コードをコピー"); copy.pressed.connect(func(): DisplayServer.clipboard_set(client_offer_output.text)); box.add_child(copy)
+	box.add_child(_label("ホストから受け取った応答コード", 13, GOLD))
+	client_answer_input = TextEdit.new(); client_answer_input.custom_minimum_size.y = 115; client_answer_input.placeholder_text = "応答コードを貼り付け"; box.add_child(client_answer_input)
+	var connect_button := _button("ホストに接続"); connect_button.pressed.connect(func():
+		if not NetworkSession.accept_answer(client_answer_input.text):
+			_set_network_error("応答コードを読み取れません。")
+	)
+	box.add_child(connect_button)
+	var close := _button("閉じる"); close.pressed.connect(join_window.queue_free); box.add_child(close)
+	join_window.close_requested.connect(join_window.queue_free); join_window.popup_centered()
+
+func _show_house_selection(counties: Array) -> void:
+	var window := Window.new(); window.title = "参加する領主を作成"; window.size = Vector2i(520, 650); window.transient = true; window.exclusive = true; add_child(window)
+	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 8); window.add_child(box)
+	box.add_child(_label("本拠地と領主を決める", 19, GOLD))
+	var county_option := OptionButton.new(); box.add_child(county_option)
+	for county_id in counties:
+		if GameState.counties.has(str(county_id)):
+			county_option.add_item(str(GameState.counties[str(county_id)].name)); county_option.set_item_metadata(county_option.item_count - 1, str(county_id))
+	var choice_map := MapView.new(); choice_map.custom_minimum_size = Vector2(460, 290); choice_map.size_flags_vertical = Control.SIZE_EXPAND_FILL; box.add_child(choice_map)
+	if county_option.item_count > 0: choice_map.selected_county = str(county_option.get_item_metadata(0))
+	choice_map.county_clicked.connect(func(id: String):
+		choice_map.selected_county = id
+		for index in range(county_option.item_count):
+			if str(county_option.get_item_metadata(index)) == id: county_option.select(index)
+		choice_map.queue_redraw())
+	county_option.item_selected.connect(func(index: int):
+		choice_map.selected_county = str(county_option.get_item_metadata(index))
+		choice_map.queue_redraw())
+	var lord := LineEdit.new(); lord.text = "領主"; lord.placeholder_text = "領主の名前"; box.add_child(lord)
+	var family := LineEdit.new(); family.text = "新しき家"; family.placeholder_text = "家名"; box.add_child(family)
+	var sex := OptionButton.new(); sex.add_item("男性"); sex.set_item_metadata(0, "M"); sex.add_item("女性"); sex.set_item_metadata(1, "F"); box.add_child(sex)
+	var join := _button("この領地で参加"); join.pressed.connect(func():
+		if county_option.item_count > 0 and NetworkSession.claim_lord(str(county_option.get_item_metadata(county_option.selected)), lord.text, family.text, str(sex.get_item_metadata(sex.selected))): window.queue_free())
+	box.add_child(join)
+	window.close_requested.connect(window.queue_free); window.popup_centered()
+
+func _set_network_error(message: String) -> void:
+	var dialog := AcceptDialog.new(); dialog.title = "オンライン接続"; dialog.dialog_text = message; add_child(dialog); dialog.confirmed.connect(dialog.queue_free); dialog.popup_centered()
 
 func _button(text: String) -> Button:
 	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); return b
