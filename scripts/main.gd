@@ -33,6 +33,7 @@ var layer_option: OptionButton
 var event_window: Window
 var game_ui_built := false
 var network_button: Button
+var fullscreen_button: Button
 var host_window: Window
 var join_window: Window
 var host_offer_input: TextEdit
@@ -50,6 +51,22 @@ func _ready() -> void:
 	NetworkSession.signaling_code_ready.connect(_on_signaling_code_ready)
 	NetworkSession.house_selection_requested.connect(_show_house_selection)
 	_build_start_screen()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.keycode == KEY_F11:
+		_toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_ESCAPE and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		_toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+
+func _toggle_fullscreen() -> void:
+	var current_mode := DisplayServer.window_get_mode()
+	var next_mode := DisplayServer.WINDOW_MODE_WINDOWED if current_mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(next_mode)
+	if fullscreen_button != null and is_instance_valid(fullscreen_button):
+		fullscreen_button.text = "全画面を解除" if next_mode == DisplayServer.WINDOW_MODE_FULLSCREEN else "全画面表示"
 
 func _build_start_screen() -> void:
 	var center := CenterContainer.new()
@@ -76,6 +93,7 @@ func _build_start_screen() -> void:
 	var begin := _button("この地で家を興す"); begin.size_flags_horizontal = Control.SIZE_EXPAND_FILL; begin.custom_minimum_size.y = 50; begin.pressed.connect(_start_custom_campaign); setup.add_child(begin)
 	var resume := _button("保存した年代記を続ける"); resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL; resume.pressed.connect(_continue_campaign); resume.disabled = not FileAccess.file_exists(GameState.SAVE_PATH); panel.add_child(resume)
 	var online := _button("オンラインに参加する"); online.size_flags_horizontal = Control.SIZE_EXPAND_FILL; online.pressed.connect(_show_join_window); panel.add_child(online)
+	fullscreen_button = _button("全画面表示"); fullscreen_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fullscreen_button.pressed.connect(_toggle_fullscreen); panel.add_child(fullscreen_button)
 	var hint := _label("領地をクリックして本拠地を選択　・　ホイールで拡大縮小", 12, MUTED); hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; panel.add_child(hint)
 	_refresh_start_county()
 
@@ -169,7 +187,7 @@ func _build_game_ui() -> void:
 	family_label = _rich(); family_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; family_scroll.add_child(family_label)
 	var tree_button := _button("家系図を開く"); tree_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tree_button.pressed.connect(_open_family_tree); side.add_child(tree_button)
 	var bottom := HBoxContainer.new(); bottom.custom_minimum_size.y = 145; bottom.add_theme_stylebox_override("panel", _style("#1d2426", 0, 14)); root.add_child(bottom)
-	var legend := VBoxContainer.new(); legend.custom_minimum_size.x = 260; legend.add_child(_label("地図の見方", 12, GOLD)); legend.add_child(_label("◆  一族の本拠地　・　● 軍の位置", 13, Color("#d8d1c0"))); legend.add_child(_label("領地の色は選択レイヤーで変わります", 12, MUTED)); legend.add_child(_label("領地を選ぶと詳細を表示します", 12, MUTED)); bottom.add_child(legend)
+	var legend := VBoxContainer.new(); legend.custom_minimum_size.x = 260; legend.add_child(_label("地図の見方", 12, GOLD)); legend.add_child(_label("◆  一族の本拠地　・　● 軍の位置", 13, Color("#d8d1c0"))); legend.add_child(_label("領地の色は選択レイヤーで変わります", 12, MUTED)); legend.add_child(_label("領地を選ぶと詳細を表示します", 12, MUTED)); fullscreen_button = _button("全画面表示（F11）"); fullscreen_button.custom_minimum_size.y = 30; fullscreen_button.pressed.connect(_toggle_fullscreen); legend.add_child(fullscreen_button); bottom.add_child(legend)
 	log_label = _rich(); log_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL; bottom.add_child(log_label)
 	var footer := Label.new(); footer.text = "  %s年代記     •     P2Pではホストが世界状態を管理     •     全員の準備完了で年を進行" % GameState.houses[GameState.player_house_id].name; footer.custom_minimum_size.y = 25; footer.add_theme_color_override("font_color", MUTED); footer.add_theme_font_size_override("font_size", 10); root.add_child(footer)
 
@@ -449,14 +467,14 @@ func _show_host_window() -> void:
 	var hint := _rich(); hint.text = "開始を押した後、参加者が作った招待コードを受け取り、下欄に貼って接続します。生成された応答コードを相手に返してください。コードの交換には任意のメッセージアプリ等を使います。"; box.add_child(hint)
 	var start := _button("ホストを開始"); start.pressed.connect(func(): NetworkSession.start_host()); box.add_child(start)
 	box.add_child(_label("参加者の招待コード", 13, GOLD))
-	host_offer_input = TextEdit.new(); host_offer_input.custom_minimum_size.y = 115; host_offer_input.placeholder_text = "参加者から受け取ったコードを貼り付け"; box.add_child(host_offer_input)
+	host_offer_input = TextEdit.new(); host_offer_input.custom_minimum_size.y = 115; host_offer_input.placeholder_text = "参加者から受け取ったコードを貼り付け"; _configure_code_box(host_offer_input); box.add_child(host_offer_input)
 	var accept := _button("招待コードを受け付ける"); accept.pressed.connect(func():
 		if not NetworkSession.accept_offer(host_offer_input.text):
 			_set_network_error("招待コードを読み取れないか、接続上限に達しています。")
 	)
 	box.add_child(accept)
 	box.add_child(_label("相手に返す応答コード", 13, GOLD))
-	host_answer_output = TextEdit.new(); host_answer_output.custom_minimum_size.y = 115; host_answer_output.editable = false; box.add_child(host_answer_output)
+	host_answer_output = TextEdit.new(); host_answer_output.custom_minimum_size.y = 115; host_answer_output.editable = false; _configure_code_box(host_answer_output); box.add_child(host_answer_output)
 	var copy := _button("応答コードをコピー"); copy.pressed.connect(func(): DisplayServer.clipboard_set(host_answer_output.text)); box.add_child(copy)
 	var close := _button("閉じる"); close.pressed.connect(host_window.queue_free); box.add_child(close)
 	host_window.close_requested.connect(host_window.queue_free); host_window.popup_centered()
@@ -472,10 +490,10 @@ func _show_join_window() -> void:
 			_set_network_error(NetworkSession.status)
 	)
 	box.add_child(create)
-	client_offer_output = TextEdit.new(); client_offer_output.custom_minimum_size.y = 115; client_offer_output.editable = false; box.add_child(client_offer_output)
+	client_offer_output = TextEdit.new(); client_offer_output.custom_minimum_size.y = 115; client_offer_output.editable = false; _configure_code_box(client_offer_output); box.add_child(client_offer_output)
 	var copy := _button("招待コードをコピー"); copy.pressed.connect(func(): DisplayServer.clipboard_set(client_offer_output.text)); box.add_child(copy)
 	box.add_child(_label("ホストから受け取った応答コード", 13, GOLD))
-	client_answer_input = TextEdit.new(); client_answer_input.custom_minimum_size.y = 115; client_answer_input.placeholder_text = "応答コードを貼り付け"; box.add_child(client_answer_input)
+	client_answer_input = TextEdit.new(); client_answer_input.custom_minimum_size.y = 115; client_answer_input.placeholder_text = "応答コードを貼り付け"; _configure_code_box(client_answer_input); box.add_child(client_answer_input)
 	var connect_button := _button("ホストに接続"); connect_button.pressed.connect(func():
 		if not NetworkSession.accept_answer(client_answer_input.text):
 			_set_network_error("応答コードを読み取れません。")
@@ -512,6 +530,12 @@ func _show_house_selection(counties: Array) -> void:
 
 func _set_network_error(message: String) -> void:
 	var dialog := AcceptDialog.new(); dialog.title = "オンライン接続"; dialog.dialog_text = message; add_child(dialog); dialog.confirmed.connect(dialog.queue_free); dialog.popup_centered()
+
+func _configure_code_box(input: TextEdit) -> void:
+	input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	input.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	input.add_theme_color_override("font_color", Color("#e8e1d1"))
+	input.add_theme_color_override("font_readonly_color", Color("#e8e1d1"))
 
 func _button(text: String) -> Button:
 	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); return b
