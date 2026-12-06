@@ -6,7 +6,20 @@ const SAVE_PATH := "user://crownlands_save.json"
 const DEFAULT_PLAYER_HOUSE_ID := "h1"
 const DEVELOPMENT_COST := 20
 const MAX_DEVELOPMENT := 10
-const CAMPAIGN_LENGTH_YEARS := 20
+const TAX_POLICY_NAMES := {"light":"軽税","standard":"標準","heavy":"重税"}
+const GOVERNANCE_ROLES := {
+	"steward":{"name":"財務長","duty":"年貢・開発・国庫を整える","skill":"stewardship"},
+	"marshal":{"name":"軍務長","duty":"治安と領地の守りを担う","skill":"martial"},
+	"chancellor":{"name":"外交長","duty":"諸侯との交渉と王権の正統性を支える","skill":"diplomacy"},
+	"spymaster":{"name":"内政長","duty":"不満の芽や陰謀を見張る","skill":"intrigue"}
+}
+const RANDOM_EVENTS := {
+	"drought":{"title":"凶作の年","description":"{county}で雨が少なく、収穫が落ちています。領民を救うか、国庫を優先するか決めてください。","choices":[{"id":"aid","label":"備蓄を配る（国庫 −10）","treasury":-10,"order":5,"stability":3,"prosperity":-1},{"id":"withhold","label":"年貢を取り立てる（国庫 +5）","treasury":5,"order":-8,"stability":-5,"prosperity":-4,"county_income":-1}]},
+	"fair":{"title":"街道の大市","description":"{county}で大市を開く案が出ています。商人は投資を求めています。","choices":[{"id":"sponsor","label":"市を後援する（国庫 +6）","treasury":6,"prosperity":5,"stability":2,"legitimacy":2},{"id":"ordinary","label":"通常の市を認める（国庫 +7）","treasury":7,"prosperity":2}]},
+	"petition":{"title":"領民の嘆願","description":"{county}の領民が、重い負担を見直すよう嘆願に来ました。","choices":[{"id":"grant","label":"負担を軽くする（国庫 −6）","treasury":-6,"order":6,"stability":5,"legitimacy":3},{"id":"deny","label":"嘆願を退ける（国庫 +8）","treasury":8,"order":-8,"stability":-6,"legitimacy":-4}]},
+	"bandits":{"title":"街道に盗賊","description":"{county}へ向かう街道で盗賊が商人を襲っています。","choices":[{"id":"patrol","label":"巡回隊を送る（国庫 −8）","treasury":-8,"order":8,"stability":2},{"id":"ignore","label":"対応を見送る","treasury":0,"order":-7,"prosperity":-3}]},
+	"unrest":{"title":"領内の騒擾","description":"国の安定が揺らぎ、{county}で領民と兵の不満が高まっています。","choices":[{"id":"listen","label":"代表者と話し合う（国庫 −8）","treasury":-8,"order":5,"stability":7,"legitimacy":4},{"id":"force","label":"兵を出して鎮める","treasury":0,"order":-2,"stability":-5,"legitimacy":-6}]}
+}
 const COUNTY_NEIGHBORS := {
 	"c1":["c2","c3","c5"], "c2":["c1","c3","c4","c6","c7"],
 	"c3":["c1","c2","c4"], "c4":["c2","c3","c7"],
@@ -49,14 +62,14 @@ func new_game() -> void:
 	campaign_status = "setup"
 	campaign_start_year = year
 	realms = {
-		"r1":{"name":"王冠の辺境領", "house":"h1", "description":"西の街道と農地を押さえる辺境領。国庫に余裕があり、家督をめぐる人材も多い。"},
-		"r2":{"name":"北方諸侯領", "house":"h2", "description":"城壁都市と山城を擁する北方の領国。領地が多く、防衛に優れる。"},
-		"r3":{"name":"フェン湿原領", "house":"h3", "description":"川辺の村と湿原の見張り塔を治める南方領。領地は小さいが、成長の余地が大きい。"}
+		"r1":{"name":"王冠の辺境領", "house":"h1", "treasury":45, "description":"西の街道と農地を押さえる辺境領。国庫に余裕があり、家督をめぐる人材も多い。"},
+		"r2":{"name":"北方諸侯領", "house":"h2", "treasury":40, "description":"城壁都市と山城を擁する北方の領国。領地が多く、防衛に優れる。"},
+		"r3":{"name":"フェン湿原領", "house":"h3", "treasury":35, "description":"川辺の村と湿原の見張り塔を治める南方領。領地は小さいが、成長の余地が大きい。"}
 	}
 	houses = {
-		"h1": {"name":"アシュフォード家", "color":"#a7433f", "head":"p1", "treasury":45, "personality":"野心家", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c1"},
-		"h2": {"name":"ウィクリフ家", "color":"#477c9b", "head":"p5", "treasury":40, "personality":"慎重派", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c4"},
-		"h3": {"name":"フェンウィック家", "color":"#85804b", "head":"p8", "treasury":35, "personality":"強欲", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c5"}
+		"h1": {"name":"アシュフォード家", "color":"#a7433f", "head":"p1", "treasury":15, "personality":"野心家", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c1"},
+		"h2": {"name":"ウィクリフ家", "color":"#477c9b", "head":"p5", "treasury":12, "personality":"慎重派", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c4"},
+		"h3": {"name":"フェンウィック家", "color":"#85804b", "head":"p8", "treasury":10, "personality":"強欲", "inheritance_law":"primogeniture", "designated_heir":"", "levies":300, "army_location":"c5"}
 	}
 	people = {
 		"p1":{"name":"エドマンド・アシュフォード","age":54,"sex":"M","house":"h1","father":"","mother":"","spouse":"p2","children":["p3","p4"],"alive":true,"max_age":69,"traits":"誠実・野心家","titles":["アシュフォード","メアベール"]},
@@ -69,6 +82,7 @@ func new_game() -> void:
 		"p8":{"name":"アグネス・フェンウィック","age":35,"sex":"F","house":"h3","father":"","mother":"","spouse":"","children":["p9"],"alive":true,"max_age":80,"traits":"野心家・狡猾","titles":["フェンマーチ"]},
 		"p9":{"name":"イザベル・フェンウィック","age":13,"sex":"F","house":"h3","father":"","mother":"p8","spouse":"","children":[],"alive":true,"max_age":82,"traits":"観察眼・親切","titles":[]}
 	}
+	_ensure_simulation_data()
 	counties = {
 		"c1":{"name":"アシュフォード","holder":"p1","income":7,"population":4200,"development":3,"fort":2,"site":"領主の城","points":[Vector2(0.08,0.27),Vector2(0.27,0.18),Vector2(0.37,0.36),Vector2(0.29,0.59),Vector2(0.09,0.54)]},
 		"c2":{"name":"メアベール","holder":"p1","income":5,"population":3100,"development":2,"fort":1,"site":"市場町","points":[Vector2(0.37,0.36),Vector2(0.54,0.25),Vector2(0.64,0.40),Vector2(0.57,0.64),Vector2(0.29,0.59)]},
@@ -84,6 +98,220 @@ func new_game() -> void:
 	pending_event = {}
 	selected_person = "p1"
 	state_changed.emit()
+
+func _ensure_simulation_data(fill_vacancies: bool = true) -> void:
+	for house_id in houses:
+		houses[house_id].generation = maxi(1, int(houses[house_id].get("generation", 1)))
+	for person_id in people:
+		_ensure_person_data(str(person_id))
+	for realm_id in realms:
+		_ensure_realm_data(str(realm_id))
+		if fill_vacancies: _auto_appoint_officials(str(realm_id))
+
+func _ensure_person_data(person_id: String) -> void:
+	if not people.has(person_id): return
+	var person: Dictionary = people[person_id]
+	var stats: Dictionary = person.get("stats", {})
+	if stats.is_empty(): stats = _generate_person_stats(person_id, person)
+	person.stats = stats
+	person.health = clampi(int(person.get("health", 75)), 0, 100)
+	person.trust = clampi(int(person.get("trust", 60)), 0, 100)
+	person.ambition = clampi(int(person.get("ambition", 50)), 0, 100)
+	people[person_id] = person
+
+func _create_initial_spouse(founder_id: String) -> void:
+	if not people.has(founder_id): return
+	var founder: Dictionary = people[founder_id]
+	var spouse_id := "%s_spouse" % founder_id
+	if people.has(spouse_id): return
+	var house_id := str(founder.get("house", ""))
+	var house_name := str(houses.get(house_id, {}).get("name", "新しき家")).trim_suffix("家")
+	var spouse_sex := "F" if str(founder.get("sex", "M")) == "M" else "M"
+	var given_name := "エレノア" if spouse_sex == "F" else "ウィリアム"
+	var traits := "忍耐強い・外交的" if spouse_sex == "F" else "公正・慎重"
+	people[spouse_id] = {"name":"%s・%s" % [given_name, house_name],"age":23,"sex":spouse_sex,"house":house_id,"father":"","mother":"","spouse":founder_id,"children":[],"alive":true,"max_age":79,"traits":traits,"titles":[]}
+	people[founder_id].spouse = spouse_id
+	_ensure_person_data(spouse_id)
+
+func _generate_person_stats(person_id: String, person: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _stable_id_seed(person_id)
+	var stats := {"stewardship":rng.randi_range(6, 14),"diplomacy":rng.randi_range(6, 14),"martial":rng.randi_range(6, 14),"learning":rng.randi_range(6, 14),"intrigue":rng.randi_range(6, 14)}
+	var traits := str(person.get("traits", ""))
+	if traits.contains("誠実") or traits.contains("公正"): stats.stewardship += 2
+	if traits.contains("外交") or traits.contains("慈悲"): stats.diplomacy += 2
+	if traits.contains("勇敢"): stats.martial += 2
+	if traits.contains("博識") or traits.contains("観察"): stats.learning += 2
+	if traits.contains("狡猾") or traits.contains("抜け目"): stats.intrigue += 2
+	for key in stats: stats[key] = clampi(int(stats[key]), 1, 20)
+	return stats
+
+func _stable_id_seed(text: String) -> int:
+	var result := 17
+	for byte in text.to_utf8_buffer(): result = posmod(result * 31 + int(byte), 2147483647)
+	return result
+
+func _ensure_realm_data(realm_id: String) -> void:
+	if not realms.has(realm_id): return
+	var realm: Dictionary = realms[realm_id]
+	realm.stability = clampi(int(realm.get("stability", 58)), 0, 100)
+	realm.prosperity = clampi(int(realm.get("prosperity", 52)), 0, 100)
+	realm.order = clampi(int(realm.get("order", 58)), 0, 100)
+	realm.legitimacy = clampi(int(realm.get("legitimacy", 55)), 0, 100)
+	var realm_house := str(realm.get("house", ""))
+	realm.treasury = maxi(0, int(realm.get("treasury", houses.get(realm_house, {}).get("treasury", 25))))
+	realm.tax_policy = str(realm.get("tax_policy", "standard")) if TAX_POLICY_NAMES.has(str(realm.get("tax_policy", "standard"))) else "standard"
+	var offices: Dictionary = realm.get("offices", {})
+	for role_id in GOVERNANCE_ROLES:
+		if not offices.has(role_id): offices[role_id] = ""
+	realm.offices = offices
+	realms[realm_id] = realm
+
+func _auto_appoint_officials(realm_id: String) -> void:
+	if not realms.has(realm_id): return
+	var realm: Dictionary = realms[realm_id]
+	var house_id := str(realm.get("house", ""))
+	var offices: Dictionary = realm.get("offices", {})
+	var used: Array[String] = []
+	for role_id in GOVERNANCE_ROLES:
+		var current := str(offices.get(role_id, ""))
+		if _valid_official(current, house_id): used.append(current)
+		else: offices[role_id] = ""
+	for role_id in GOVERNANCE_ROLES:
+		if str(offices.get(role_id, "")) != "": continue
+		var skill_name := str(GOVERNANCE_ROLES[role_id].skill)
+		var best_id := ""
+		var best_score := -1
+		for person_id in people:
+			if not _valid_official(str(person_id), house_id) or used.has(str(person_id)): continue
+			var score := int(people[person_id].get("stats", {}).get(skill_name, 5))
+			if score > best_score: best_id = str(person_id); best_score = score
+		if best_id == "":
+			for person_id in people:
+				if not _valid_official(str(person_id), house_id): continue
+				var score := int(people[person_id].get("stats", {}).get(skill_name, 5))
+				if score > best_score: best_id = str(person_id); best_score = score
+		if best_id != "": offices[role_id] = best_id; used.append(best_id)
+	realm.offices = offices
+	realms[realm_id] = realm
+
+func _valid_official(person_id: String, house_id: String) -> bool:
+	return people.has(person_id) and bool(people[person_id].get("alive", false)) and int(people[person_id].get("age", 0)) >= 16 and str(people[person_id].get("house", "")) == house_id
+
+func realm_for_house(house_id: String) -> String:
+	for realm_id in realms:
+		if str(realms[realm_id].get("house", "")) == house_id: return str(realm_id)
+	return ""
+
+func role_of_person(person_id: String, realm_id: String = "") -> String:
+	if realm_id == "": realm_id = current_realm_id
+	if not realms.has(realm_id): return ""
+	for role_id in realms[realm_id].get("offices", {}):
+		if str(realms[realm_id].offices[role_id]) == person_id: return str(role_id)
+	return ""
+
+func appoint_official(actor_house: String, role_id: String, person_id: String) -> bool:
+	if not GOVERNANCE_ROLES.has(role_id): return false
+	var realm_id := realm_for_house(actor_house)
+	if realm_id == "" or not _valid_official(person_id, actor_house): return false
+	realms[realm_id].offices[role_id] = person_id
+	log.push_front("%sを%sに任じた。" % [people[person_id].name, GOVERNANCE_ROLES[role_id].name])
+	state_changed.emit()
+	return true
+
+func set_tax_policy(actor_house: String, policy: String) -> bool:
+	if not TAX_POLICY_NAMES.has(policy): return false
+	var realm_id := realm_for_house(actor_house)
+	if realm_id == "" or not realms.has(realm_id): return false
+	realms[realm_id].tax_policy = policy
+	log.push_front("国の税制を%sに定めた。" % TAX_POLICY_NAMES[policy])
+	state_changed.emit()
+	return true
+
+func office_skill(realm_id: String, role_id: String) -> int:
+	if not realms.has(realm_id) or not GOVERNANCE_ROLES.has(role_id): return 5
+	var offices: Dictionary = realms[realm_id].get("offices", {})
+	var person_id := str(offices.get(role_id, ""))
+	if not people.has(person_id) or not _valid_official(person_id, str(realms[realm_id].get("house", ""))): return 5
+	var stat_name := str(GOVERNANCE_ROLES[role_id].skill)
+	return int(people[person_id].get("stats", {}).get(stat_name, 5))
+
+func _apply_governance() -> void:
+	for realm_id in realms:
+		_ensure_realm_data(str(realm_id))
+		var realm: Dictionary = realms[realm_id]
+		var house_id := str(realm.get("house", ""))
+		var offices: Dictionary = realm.get("offices", {})
+		for role_id in offices:
+			var official_id := str(offices[role_id])
+			if official_id != "" and not _valid_official(official_id, house_id):
+				offices[role_id] = ""
+				if human_house_ids.has(house_id): log.push_front("%sが%sを退き、役職が空席になった。" % [people.get(official_id, {}).get("name", "人物"), GOVERNANCE_ROLES[role_id].name])
+		realm.offices = offices
+		if not human_house_ids.has(house_id): _auto_appoint_officials(str(realm_id))
+		realm = realms[realm_id]
+		offices = realm.get("offices", {})
+		var stewardship := office_skill(str(realm_id), "steward")
+		var martial := office_skill(str(realm_id), "marshal")
+		var diplomacy := office_skill(str(realm_id), "chancellor")
+		var intrigue := office_skill(str(realm_id), "spymaster")
+		var wars_active := 0
+		for war in wars.values():
+			if str(war.get("attacker", "")) == house_id or str(war.get("defender", "")) == house_id: wars_active += 1
+		realm.prosperity = clampi(int(realm.prosperity) + int(round(float(stewardship - 10) / 4.0)), 0, 100)
+		realm.order = clampi(int(realm.order) + int(round(float(martial - 10) / 4.0)) - wars_active, 0, 100)
+		realm.legitimacy = clampi(int(realm.legitimacy) + int(round(float(diplomacy - 10) / 4.0)), 0, 100)
+		var average_skill := stewardship + martial + diplomacy + intrigue
+		var trust_sum := 0
+		var trust_count := 0
+		for person_id in people:
+			var person: Dictionary = people[person_id]
+			if str(person.get("house", "")) != house_id or not bool(person.get("alive", false)): continue
+			if year % 3 == 0:
+				var policy := str(realm.get("tax_policy", "standard"))
+				if int(realm.stability) < 35: person.trust = maxi(0, int(person.trust) - 2)
+				elif policy == "heavy": person.trust = maxi(0, int(person.trust) - 1)
+				elif int(realm.stability) >= 65: person.trust = mini(100, int(person.trust) + 1)
+				var role_id := role_of_person(str(person_id), str(realm_id))
+				if int(person.get("age", 0)) >= 16 and role_id == "": person.ambition = mini(100, int(person.ambition) + 1)
+				elif role_id != "": person.ambition = maxi(0, int(person.ambition) - 1)
+			people[person_id] = person
+			trust_sum += int(person.get("trust", 60))
+			trust_count += 1
+		var average_trust := int(float(trust_sum) / float(maxi(1, trust_count)))
+		var official_ids: Array[String] = []
+		for official_id in offices.values():
+			if str(official_id) != "": official_ids.append(str(official_id))
+		var unique_officials := {}
+		for official_id in official_ids: unique_officials[official_id] = true
+		var overwork := maxi(0, official_ids.size() - unique_officials.size())
+		var stability_change := int(round(float(average_skill - 40) / 12.0)) + int(round(float(int(realm.legitimacy) - 50) / 25.0)) + int(floor(float(average_trust - 50) / 25.0)) - wars_active - overwork
+		if str(realm.get("tax_policy", "standard")) == "light":
+			realm.order = clampi(int(realm.order) + 1, 0, 100)
+			stability_change += 1
+		elif str(realm.get("tax_policy", "standard")) == "heavy":
+			realm.order = clampi(int(realm.order) - 1, 0, 100)
+			stability_change -= 1
+		realm.stability = clampi(int(realm.stability) + stability_change, 0, 100)
+		realm["last_council"] = {"stewardship":stewardship,"martial":martial,"diplomacy":diplomacy,"intrigue":intrigue,"trust":average_trust,"stability_change":stability_change}
+		realms[realm_id] = realm
+
+func governance_summary(realm_id: String = "") -> String:
+	if realm_id == "": realm_id = current_realm_id
+	if not realms.has(realm_id): return "国の状態を読み込めません。"
+	var realm: Dictionary = realms[realm_id]
+	return "安定 %d  ・  繁栄 %d  ・  治安 %d  ・  正統性 %d  ・  税制 %s" % [int(realm.stability), int(realm.prosperity), int(realm.order), int(realm.legitimacy), TAX_POLICY_NAMES.get(str(realm.get("tax_policy", "standard")), "標準")]
+
+func person_status_text(person_id: String) -> String:
+	if not people.has(person_id): return ""
+	var person: Dictionary = people[person_id]
+	var stats: Dictionary = person.get("stats", {})
+	var role_names: Array[String] = []
+	if realms.has(current_realm_id):
+		for role_id in realms[current_realm_id].get("offices", {}):
+			if str(realms[current_realm_id].offices[role_id]) == person_id and GOVERNANCE_ROLES.has(role_id): role_names.append(str(GOVERNANCE_ROLES[role_id].name))
+	var role_text := "役職：%s" % "・".join(role_names) if not role_names.is_empty() else "役職なし"
+	return "統治 %d  外交 %d  武勇 %d  学識 %d  諜報 %d\n健康 %d  信頼 %d  野心 %d  ・  %s" % [int(stats.get("stewardship", 5)), int(stats.get("diplomacy", 5)), int(stats.get("martial", 5)), int(stats.get("learning", 5)), int(stats.get("intrigue", 5)), int(person.get("health", 75)), int(person.get("trust", 60)), int(person.get("ambition", 50)), role_text]
 
 func available_realms() -> Array[String]:
 	var result: Array[String] = []
@@ -131,7 +359,7 @@ func start_campaign(realm_id: String, lord_id: String) -> bool:
 	people[lord_id].titles.clear()
 	for county_id in counties:
 		if counties[county_id].holder == lord_id: people[lord_id].titles.append(str(counties[county_id].name))
-	log = ["%sで%sを当主に選び、年代記が始まった。" % [realms[realm_id].name, people[lord_id].name], "%d年以内に家系と領地を守り抜こう。" % CAMPAIGN_LENGTH_YEARS]
+	log = ["%sで%sを当主に選び、年代記が始まった。" % [realms[realm_id].name, people[lord_id].name], "役職に人材を配し、家系と国の安定を育てよう。"]
 	state_changed.emit()
 	return true
 
@@ -144,8 +372,10 @@ func start_custom_campaign(county_id: String, ruler_name: String, house_name: St
 	var clean_house := house_name.strip_edges()
 	if not clean_house.ends_with("家"): clean_house += "家"
 	var clean_ruler := ruler_name.strip_edges()
-	houses[house_id] = {"name":clean_house,"color":"#9a7045","head":person_id,"treasury":35,"personality":"野心家","inheritance_law":"primogeniture","designated_heir":"","levies":300,"army_location":county_id}
+	houses[house_id] = {"name":clean_house,"color":"#9a7045","head":person_id,"treasury":15,"personality":"野心家","inheritance_law":"primogeniture","designated_heir":"","generation":1,"levies":300,"army_location":county_id}
 	people[person_id] = {"name":clean_ruler,"age":25,"sex":sex,"house":house_id,"father":"","mother":"","spouse":"","children":[],"alive":true,"max_age":75,"traits":"野心家・統治者","titles":[str(counties[county_id].name)]}
+	_ensure_person_data(person_id)
+	_create_initial_spouse(person_id)
 	counties[county_id].holder = person_id
 	player_house_id = house_id
 	human_house_ids = [house_id]
@@ -157,12 +387,14 @@ func start_custom_campaign(county_id: String, ruler_name: String, house_name: St
 				if house_of(str(counties[remaining_county].holder)) == str(other_house):
 					houses[other_house].army_location = str(remaining_county); break
 	current_realm_id = "custom"
-	realms[current_realm_id] = {"name":"%s領" % counties[county_id].name,"house":house_id,"description":"%sを本拠地として新たな家を興す。" % counties[county_id].name}
+	realms[current_realm_id] = {"name":"%s領" % counties[county_id].name,"house":house_id,"treasury":30,"description":"%sを本拠地として新たな家を興す。" % counties[county_id].name}
+	_ensure_realm_data(current_realm_id)
+	_auto_appoint_officials(current_realm_id)
 	campaign_started = true
 	campaign_status = "active"
 	campaign_start_year = year
 	selected_person = person_id
-	log = ["%sの地で%s家が旗揚げした。" % [counties[county_id].name, clean_house], "20年のあいだに家系を築き、領地を守り抜こう。"]
+	log = ["%sの地で%s家が旗揚げした。" % [counties[county_id].name, clean_house], "評議会に人材を配し、安定した国を次の世代へ渡そう。"]
 	state_changed.emit()
 	return true
 
@@ -182,10 +414,16 @@ func create_network_player(county_id: String, peer_id: int, ruler_name: String, 
 	if not clean_house.ends_with("家"): clean_house += "家"
 	var colors := ["#537c73", "#7b638f", "#9a7045", "#526a9a", "#8a5e63"]
 	var color: String = colors[(peer_id - 2) % colors.size()]
-	houses[house_id] = {"name":clean_house,"color":color,"head":person_id,"treasury":35,"personality":"野心家","inheritance_law":"primogeniture","designated_heir":"","levies":300,"army_location":county_id}
+	houses[house_id] = {"name":clean_house,"color":color,"head":person_id,"treasury":15,"personality":"野心家","inheritance_law":"primogeniture","designated_heir":"","generation":1,"levies":300,"army_location":county_id}
 	people[person_id] = {"name":ruler_name.strip_edges(),"age":25,"sex":sex,"house":house_id,"father":"","mother":"","spouse":"","children":[],"alive":true,"max_age":75,"traits":"野心家・統治者","titles":[str(counties[county_id].name)]}
+	_ensure_person_data(person_id)
+	_create_initial_spouse(person_id)
 	counties[county_id].holder = person_id
 	human_house_ids.append(house_id)
+	var realm_id := "r_net_%d" % peer_id
+	realms[realm_id] = {"name":"%s領" % counties[county_id].name,"house":house_id,"treasury":30,"description":"%sを本拠地とする新たな領国。" % counties[county_id].name}
+	_ensure_realm_data(realm_id)
+	_auto_appoint_officials(realm_id)
 	log.push_front("%sの地で%s家が旗揚げした。" % [counties[county_id].name, clean_house])
 	state_changed.emit()
 	return house_id
@@ -203,9 +441,19 @@ func advance_year() -> void:
 		var p: Dictionary = people[id]
 		if p.alive:
 			p.age += 1
-			if p.age >= int(p.max_age): deaths.append(id)
+			var personal_rng := RandomNumberGenerator.new()
+			personal_rng.seed = int(year * 104729 + _stable_id_seed(str(id)))
+			if int(p.age) >= 55 and int(p.age) % 2 == 0: p.health = maxi(0, int(p.get("health", 75)) - 1)
+			if int(p.age) >= 8 and int(p.age) < 16 and personal_rng.randf() < 0.18:
+				var stat_names: Array = p.get("stats", {}).keys()
+				if not stat_names.is_empty():
+					var trained_stat = stat_names[personal_rng.randi_range(0, stat_names.size() - 1)]
+					p.stats[trained_stat] = mini(20, int(p.stats[trained_stat]) + 1)
+			if int(p.age) >= int(p.get("max_age", 75)) or (int(p.age) >= 65 and int(p.health) <= 20 and personal_rng.randf() < 0.12): deaths.append(str(id))
+			people[id] = p
 	for id in deaths: _kill_and_inherit(id)
 	_run_births()
+	_apply_governance()
 	_process_yearly_event()
 	log.push_front("%d年。冬の間に%d人が亡くなった。" % [year, deaths.size()])
 	_update_campaign_status()
@@ -226,6 +474,8 @@ func execute_command(actor_house_id: String, command: Dictionary) -> bool:
 		"event":
 			if actor_house_id != player_house_id: return false
 			return resolve_event(str(command.get("choice", "")))
+		"appoint": return appoint_official(actor_house_id, str(command.get("role", "")), str(command.get("person_id", "")))
+		"tax_policy": return set_tax_policy(actor_house_id, str(command.get("policy", "standard")))
 		"invest": return _invest_in_county(actor_house_id, str(command.get("county_id", "")))
 		"marriage": return _propose_marriage_for(actor_house_id, str(command.get("person_id", "")), str(command.get("candidate_id", "")))
 		"inheritance": return _set_inheritance_law_for(actor_house_id, str(command.get("law", "")), str(command.get("heir_id", "")))
@@ -248,10 +498,8 @@ func _update_campaign_status() -> void:
 	if living_members == 0 or owned_counties == 0:
 		campaign_status = "defeat"
 		log.push_front("一族または領地を失い、年代記はここで途絶えた。")
-	elif year >= campaign_start_year + CAMPAIGN_LENGTH_YEARS:
-		campaign_status = "victory" if owned_counties >= 3 else "survived"
-		if campaign_status == "victory": log.push_front("20年を生き抜き、3領地以上を治めた。一族は諸侯として名を上げた。")
-		else: log.push_front("家系は20年を生き抜いたが、3領地の目標には届かなかった。")
+	else:
+		campaign_status = "active"
 
 func set_inheritance_law(law: String, heir_id: String = "") -> bool:
 	return _set_inheritance_law_for(player_house_id, law, heir_id)
@@ -269,8 +517,9 @@ func _set_inheritance_law_for(actor_house_id: String, law: String, heir_id: Stri
 func recruit_soldiers(house_id: String, amount: int = 100) -> bool:
 	if not houses.has(house_id) or amount <= 0: return false
 	var cost := ceili(float(amount) / 10.0)
-	if int(houses[house_id].get("treasury", 0)) < cost: return false
-	houses[house_id].treasury -= cost
+	var realm_id := realm_for_house(house_id)
+	if realm_id == "" or int(realms[realm_id].get("treasury", 0)) < cost: return false
+	realms[realm_id].treasury -= cost
 	houses[house_id].levies = int(houses[house_id].get("levies", 0)) + amount
 	log.push_front("%sが%d人を徴兵した（%d金貨）。" % [houses[house_id].name, amount, cost])
 	state_changed.emit()
@@ -397,43 +646,61 @@ func _house_counties(house_id: String) -> int:
 	return count
 
 func _process_yearly_event() -> void:
-	if year % 4 == 0:
-		var owned: Array[String] = []
-		for county_id in counties:
-			if house_of(str(counties[county_id].holder)) == player_house_id: owned.append(str(county_id))
-		owned.sort()
-		if not owned.is_empty():
-			var target_id := owned[year % owned.size()]
-			pending_event = {"id":"drought","county_id":target_id,"year":year}
-			log.push_front("凶作が%sを襲った。領民を救うか、損失を受け入れるか決めよう。" % counties[target_id].name)
-	elif year % 5 == 0:
-		pending_event = {"id":"fair","year":year}
-		log.push_front("領内で大市が開かれる。費用をかけて市を支援する機会だ。")
+	if not pending_event.is_empty(): return
+	var realm_id := realm_for_house(player_house_id)
+	if realm_id == "": realm_id = current_realm_id
+	var realm: Dictionary = realms.get(realm_id, {})
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(year * 1000003 + campaign_start_year * 7919 + _stable_id_seed(player_house_id) * 104729)
+	var event_chance := 0.35
+	if int(realm.get("stability", 50)) < 35: event_chance += 0.22
+	if rng.randf() > event_chance: return
+	var event_ids: Array[String] = ["drought", "fair", "petition", "bandits"]
+	if int(realm.get("order", 50)) < 40 or int(realm.get("stability", 50)) < 30: event_ids.append("unrest")
+	var event_id := event_ids[rng.randi_range(0, event_ids.size() - 1)]
+	var owned: Array[String] = []
+	for county_id in counties:
+		if house_of(str(counties[county_id].holder)) == player_house_id: owned.append(str(county_id))
+	owned.sort()
+	var target_id := owned[rng.randi_range(0, owned.size() - 1)] if not owned.is_empty() else ""
+	pending_event = {"id":event_id,"county_id":target_id,"year":year}
+	log.push_front("%sが起きた。国の状況と評議会の人材を見て、対応を選ぼう。" % RANDOM_EVENTS[event_id].title)
+
+func event_presentation() -> Dictionary:
+	if pending_event.is_empty(): return {}
+	var event_id := str(pending_event.get("id", ""))
+	if not RANDOM_EVENTS.has(event_id): return {}
+	var definition: Dictionary = RANDOM_EVENTS[event_id].duplicate(true)
+	var county_name := str(counties.get(str(pending_event.get("county_id", "")), {}).get("name", "領内"))
+	definition.description = str(definition.description).replace("{county}", county_name)
+	return definition
 
 func resolve_event(choice: String) -> bool:
 	if pending_event.is_empty(): return false
 	var event_id := str(pending_event.get("id", ""))
-	var house: Dictionary = houses[player_house_id]
-	if event_id == "drought":
-		var county_id := str(pending_event.get("county_id", ""))
-		if not counties.has(county_id): pending_event.clear(); state_changed.emit(); return false
-		if choice == "relief" and int(house.treasury) >= 10:
-			house.treasury -= 10
-			log.push_front("10金貨を使って%sの領民を救った。" % counties[county_id].name)
-		elif choice == "endure":
-			counties[county_id].income = maxi(1, int(counties[county_id].income) - 1)
-			log.push_front("凶作の損失を受け入れ、%sの年貢が1金貨減った。" % counties[county_id].name)
-		else: return false
-	elif event_id == "fair":
-		if choice == "sponsor" and int(house.treasury) >= 15:
-			house.treasury -= 15
-			house.treasury += 30
-			log.push_front("大市に15金貨を投じ、商人から30金貨の収益を得た。")
-		elif choice == "ordinary":
-			house.treasury += 8
-			log.push_front("大市が開かれ、商人から8金貨の税が納められた。")
-		else: return false
-	else: return false
+	if not RANDOM_EVENTS.has(event_id) or not houses.has(player_house_id): return false
+	var choice_data: Dictionary = {}
+	for item in RANDOM_EVENTS[event_id].choices:
+		if str(item.id) == choice: choice_data = item; break
+	if choice_data.is_empty(): return false
+	var realm_id := realm_for_house(player_house_id)
+	if realm_id == "" or not realms.has(realm_id): realm_id = current_realm_id
+	if not realms.has(realm_id): return false
+	var realm: Dictionary = realms[realm_id]
+	var treasury_delta := int(choice_data.get("treasury", 0))
+	if int(realm.get("treasury", 0)) + mini(0, treasury_delta) < 0: return false
+	realm.treasury = maxi(0, int(realm.treasury) + treasury_delta)
+	for metric in ["stability", "prosperity", "order", "legitimacy"]:
+		realm[metric] = clampi(int(realm.get(metric, 50)) + int(choice_data.get(metric, 0)), 0, 100)
+	realms[realm_id] = realm
+	var county_id := str(pending_event.get("county_id", ""))
+	if counties.has(county_id) and int(choice_data.get("county_income", 0)) != 0:
+		counties[county_id].income = maxi(1, int(counties[county_id].income) + int(choice_data.county_income))
+	var skill_bonus := 0
+	if choice == "patrol": skill_bonus = int(floor(float(maxi(0, office_skill(realm_id, "marshal") - 10)) / 2.0))
+	if choice == "listen" or choice == "grant": skill_bonus = int(floor(float(maxi(0, office_skill(realm_id, "chancellor") - 10)) / 2.0))
+	if skill_bonus > 0 and realms.has(realm_id): realms[realm_id].stability = clampi(int(realms[realm_id].stability) + skill_bonus, 0, 100)
+	log.push_front("%sへの対応を決めた。国庫 %+d" % [RANDOM_EVENTS[event_id].title, treasury_delta])
 	pending_event.clear()
 	state_changed.emit()
 	return true
@@ -531,8 +798,12 @@ func _kill_and_inherit(id: String) -> void:
 	for index in range(inherited_counties.size()):
 		var new_holder := str(heirs[index % heirs.size()]) if partition_estate else heir_id
 		counties[inherited_counties[index]].holder = new_holder
-	if houses.has(house_id) and (houses[house_id].head == id): houses[house_id].head = heir_id
-	log.push_front("%sが亡くなり、%sが領地と家督を継いだ。" % [p.name, people[heir_id].name])
+	if houses.has(house_id) and (houses[house_id].head == id):
+		houses[house_id].head = heir_id
+		houses[house_id].generation = int(houses[house_id].get("generation", 1)) + 1
+		log.push_front("%sが亡くなり、%sが%d代目当主として家督を継いだ。" % [p.name, people[heir_id].name, houses[house_id].generation])
+	else:
+		log.push_front("%sが亡くなり、%sが領地を継いだ。" % [p.name, people[heir_id].name])
 	if selected_person == id: selected_person = heir_id
 
 func invest_in_county(county_id: String) -> bool:
@@ -544,24 +815,31 @@ func _invest_in_county(actor_house_id: String, county_id: String) -> bool:
 	var holder: Dictionary = people.get(str(county.holder), {})
 	if holder.is_empty() or str(holder.get("house", "")) != actor_house_id: return false
 	if int(county.development) >= MAX_DEVELOPMENT: return false
-	var house: Dictionary = houses.get(actor_house_id, {})
-	if int(house.get("treasury", 0)) < DEVELOPMENT_COST: return false
+	var realm_id := realm_for_house(actor_house_id)
+	if realm_id == "" or int(realms.get(realm_id, {}).get("treasury", 0)) < DEVELOPMENT_COST: return false
 	_upgrade_county(county_id, actor_house_id)
 	if actor_house_id == player_house_id: state_changed.emit()
 	return true
 
 func _collect_taxes() -> void:
-	var income_by_house: Dictionary = {}
-	for house_id in houses: income_by_house[house_id] = 0
-	for county_id in counties:
-		var holder: Dictionary = people.get(str(counties[county_id].holder), {})
-		var house_id := str(holder.get("house", ""))
-		if income_by_house.has(house_id): income_by_house[house_id] += int(counties[county_id].income)
 	for house_id in houses:
-		var income := int(income_by_house[house_id])
-		houses[house_id].treasury = int(houses[house_id].get("treasury", 0)) + income
-		if income > 0:
-			log.push_front("%s家は年貢として%d金貨を得た。" % [houses[house_id].name, income])
+		var realm_id := realm_for_house(str(house_id))
+		if realm_id == "": continue
+		var income := annual_tax_income(str(house_id))
+		realms[realm_id].treasury = int(realms[realm_id].get("treasury", 0)) + income
+		if income > 0: log.push_front("%sの国庫に年貢%d金貨が入った。" % [realms[realm_id].name, income])
+
+func annual_tax_income(house_id: String) -> int:
+	var realm_id := realm_for_house(house_id)
+	var prosperity := int(realms.get(realm_id, {}).get("prosperity", 50))
+	var steward_skill := office_skill(realm_id, "steward") if realm_id != "" else 10
+	var tax_policy := str(realms.get(realm_id, {}).get("tax_policy", "standard"))
+	var tax_multiplier := 0.8 if tax_policy == "light" else 1.25 if tax_policy == "heavy" else 1.0
+	var multiplier := clampf((0.78 + float(prosperity) / 250.0 + float(steward_skill - 10) / 100.0) * tax_multiplier, 0.55, 1.5)
+	var income := 0
+	for county in counties.values():
+		if house_of(str(county.get("holder", ""))) == house_id: income += int(round(float(county.get("income", 0)) * multiplier))
+	return income
 
 func _run_cpu_actions() -> void:
 	var cpu_houses: Array[String] = []
@@ -569,7 +847,8 @@ func _run_cpu_actions() -> void:
 		if not human_house_ids.has(str(house_id)): cpu_houses.append(str(house_id))
 	cpu_houses.sort()
 	for house_id in cpu_houses:
-		if int(houses[house_id].get("treasury", 0)) < DEVELOPMENT_COST: continue
+		var realm_id := realm_for_house(house_id)
+		if realm_id == "" or int(realms.get(realm_id, {}).get("treasury", 0)) < DEVELOPMENT_COST: continue
 		var chosen_id := ""
 		var best_score := -INF
 		for county_id in counties:
@@ -591,7 +870,8 @@ func _run_cpu_actions() -> void:
 func _upgrade_county(county_id: String, house_id: String) -> void:
 	var county: Dictionary = counties[county_id]
 	var house: Dictionary = houses[house_id]
-	house.treasury = int(house.get("treasury", 0)) - DEVELOPMENT_COST
+	var realm_id := realm_for_house(house_id)
+	if realm_id != "": realms[realm_id].treasury = int(realms[realm_id].get("treasury", 0)) - DEVELOPMENT_COST
 	county.development = int(county.development) + 1
 	county.income = int(county.income) + 2
 	log.push_front("%s家は%sを開発した（開発度%d）。" % [house.name, county.name, county.development])
@@ -681,7 +961,9 @@ func _run_births() -> void:
 		var mother: Dictionary = people[mother_id]
 		var father_id := str(mother.spouse)
 		if not people.has(father_id) or not people[father_id].alive or int(people[father_id].age) < 18: continue
-		if (year + int(mother_id.substr(1))) % 3 != 0: continue
+		var birth_rng := RandomNumberGenerator.new()
+		birth_rng.seed = int(year * 1009 + _stable_id_seed(mother_id))
+		if birth_rng.randf() > 0.28: continue
 		_create_child(father_id, mother_id)
 
 func _create_child(father_id: String, mother_id: String) -> void:
@@ -698,13 +980,26 @@ func _create_child(father_id: String, mother_id: String) -> void:
 	var given_name: String = CHILD_GIVEN_NAMES[(serial - 1) % CHILD_GIVEN_NAMES.size()]
 	var sex := "F" if serial % 2 == 0 else "M"
 	people[child_id] = {"name":given_name + "・" + surname,"age":0,"sex":sex,"house":house_id,"father":father_id,"mother":mother_id,"spouse":"","children":[],"alive":true,"max_age":74 + (serial * 7 % 11),"traits":"健やか","titles":[]}
+	_ensure_person_data(child_id)
+	var child_stats: Dictionary = people[child_id].stats
+	var inherited_rng := RandomNumberGenerator.new()
+	inherited_rng.seed = posmod(year * 7919 + serial * 104729, 2147483647)
+	for stat in child_stats:
+		var parents_average := (int(father.get("stats", {}).get(stat, child_stats[stat])) + int(mother.get("stats", {}).get(stat, child_stats[stat]))) / 2.0
+		child_stats[stat] = clampi(int(round((float(child_stats[stat]) + parents_average) / 2.0)) + inherited_rng.randi_range(-2, 2), 1, 20)
+	people[child_id].stats = child_stats
+	var best_stat := "stewardship"
+	for stat in child_stats:
+		if int(child_stats[stat]) > int(child_stats[best_stat]): best_stat = str(stat)
+	var inherited_traits := {"stewardship":"公正","diplomacy":"社交的","martial":"勇敢","learning":"博識","intrigue":"抜け目ない"}
+	people[child_id].traits = "健やか・%s" % inherited_traits[best_stat]
 	father.children.append(child_id)
 	mother.children.append(child_id)
 	log.push_front("%sと%sの子、%sが誕生した。" % [father.name, mother.name, people[child_id].name])
 
 func save_game() -> bool:
 	var data := network_snapshot()
-	data["version"] = 7
+	data["version"] = 8
 	data["network_multiplayer"] = false
 	data["human_house_ids"] = [player_house_id]
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -719,7 +1014,7 @@ func network_snapshot() -> Dictionary:
 		for point in saved_counties[county_id].get("points", []):
 			encoded.append([point.x, point.y] if point is Vector2 else point)
 		saved_counties[county_id].points = encoded
-	return {"version":7,"year":year,"houses":houses.duplicate(true),"people":people.duplicate(true),"counties":saved_counties,"log":log.duplicate(),"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year,"treaties":treaties.duplicate(true),"wars":wars.duplicate(true),"pending_event":pending_event.duplicate(true),"realms":realms.duplicate(true),"network_multiplayer":network_multiplayer,"human_house_ids":human_house_ids.duplicate()}
+	return {"version":8,"year":year,"houses":houses.duplicate(true),"people":people.duplicate(true),"counties":saved_counties,"log":log.duplicate(),"selected_person":selected_person,"player_house_id":player_house_id,"realm_id":current_realm_id,"campaign_started":campaign_started,"campaign_status":campaign_status,"campaign_start_year":campaign_start_year,"treaties":treaties.duplicate(true),"wars":wars.duplicate(true),"pending_event":pending_event.duplicate(true),"realms":realms.duplicate(true),"network_multiplayer":network_multiplayer,"human_house_ids":human_house_ids.duplicate()}
 
 func apply_network_snapshot(data: Dictionary, local_house: String = "") -> bool:
 	if not data.has("people") or not data.has("counties") or not data.has("houses"): return false
@@ -749,7 +1044,11 @@ func apply_network_snapshot(data: Dictionary, local_house: String = "") -> bool:
 	for id in data.get("human_house_ids", []): human_house_ids.append(str(id))
 	if local_house != "" and not human_house_ids.has(local_house): human_house_ids.append(local_house)
 	if not houses.has(player_house_id): return false
+	if local_house != "":
+		var local_realm := realm_for_house(local_house)
+		if local_realm != "": current_realm_id = local_realm
 	selected_person = str(houses[player_house_id].get("head", data.get("selected_person", "")))
+	_ensure_simulation_data(false)
 	state_changed.emit()
 	return true
 
@@ -764,10 +1063,13 @@ func load_game() -> bool:
 	current_realm_id = str(parsed.get("realm_id", "r1"))
 	campaign_started = bool(parsed.get("campaign_started", true))
 	campaign_status = str(parsed.get("campaign_status", "active"))
+	if campaign_status == "victory" or campaign_status == "survived": campaign_status = "active"
 	campaign_start_year = int(parsed.get("campaign_start_year", 1066))
 	houses = parsed.get("houses", {})
 	people = parsed.get("people", {})
 	counties = parsed.get("counties", {})
+	realms = parsed.get("realms", {})
+	var save_version := int(parsed.get("version", 1))
 	for house_id in houses:
 		houses[house_id].name = HOUSE_NAMES.get(str(house_id), str(houses[house_id].get("name", "一族")))
 		houses[house_id].treasury = int(houses[house_id].get("treasury", 35))
@@ -775,6 +1077,12 @@ func load_game() -> bool:
 		houses[house_id].designated_heir = str(houses[house_id].get("designated_heir", ""))
 		houses[house_id].levies = int(houses[house_id].get("levies", 300))
 		houses[house_id].army_location = str(houses[house_id].get("army_location", ""))
+	if save_version < 8:
+		for realm_id in realms:
+			var linked_house := str(realms[realm_id].get("house", ""))
+			if not realms[realm_id].has("treasury") and houses.has(linked_house): realms[realm_id].treasury = int(houses[linked_house].treasury)
+		for house_id in houses:
+			houses[house_id].treasury = mini(int(houses[house_id].treasury), 15)
 	for person_id in people:
 		if PERSON_NAMES.has(str(person_id)):
 			people[person_id].name = PERSON_NAMES[person_id]
@@ -808,5 +1116,6 @@ func load_game() -> bool:
 				capital_name = str(counties[county_id].name)
 				break
 		realms[current_realm_id] = {"name":"%s領" % capital_name,"house":player_house_id,"description":"自ら旗揚げした家の領国。"}
+	_ensure_simulation_data()
 	state_changed.emit()
 	return true
