@@ -122,7 +122,7 @@ func _start_custom_campaign() -> void:
 		AudioManager.play_error()
 	else:
 		AudioManager.play_decide()
-		EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.5), 0.25, 0.5)
+		# EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.5), 0.25, 0.5)
 
 func _continue_campaign() -> void:
 	GameState.load_game()
@@ -332,7 +332,7 @@ func _toggle_war() -> void:
 	else:
 		_submit_command({"type":"declare_war","target_house":target})
 		AudioManager.play_battle_start()
-		EffectsManager.flash_screen(self, Color(0.9, 0.3, 0.2), 0.2, 0.6)
+		# EffectsManager.flash_screen(self, Color(0.9, 0.3, 0.2), 0.2, 0.6)
 
 func _can_invade(county_id: String) -> bool:
 	if not GameState.counties.has(county_id): return false
@@ -345,11 +345,11 @@ func _can_invade(county_id: String) -> bool:
 
 func _invade_selected_county() -> void:
 	AudioManager.play_battle_start()
-	EffectsManager.flash_screen(self, Color(0.9, 0.4, 0.2), 0.15, 0.7)
+	# EffectsManager.flash_screen(self, Color(0.9, 0.4, 0.2), 0.15, 0.7)
 	var submit_result = _submit_command({"type":"attack","county_id":map_view.selected_county})
 	if submit_result:
 		AudioManager.play_battle_win()
-		EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.5)
+		# EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.5)
 	else:
 		AudioManager.play_battle_loss()
 
@@ -415,7 +415,7 @@ func _show_pending_event() -> void:
 	event_window.exclusive = true
 	add_child(event_window)
 	AudioManager.play_event()
-	EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.4)
+	# EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.4)
 	var layout := VBoxContainer.new(); layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); layout.add_theme_constant_override("separation", 10); event_window.add_child(layout)
 	var heading := _label(str(event_data.title), 22, GOLD); layout.add_child(heading)
 	var description := _rich(); description.size_flags_vertical = Control.SIZE_EXPAND_FILL
