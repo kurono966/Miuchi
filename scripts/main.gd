@@ -118,11 +118,11 @@ func _start_custom_campaign() -> void:
 	if ruler_sex_option.selected < 0: ruler_sex_option.select(0)
 	var sex := str(ruler_sex_option.get_item_metadata(ruler_sex_option.selected))
 	if not GameState.start_custom_campaign(start_county_id, ruler_name_input.text, house_name_input.text, sex):
-		start_county_label.text += "\n[color=#e08070]領主名と家名を入力してください。[/color]"
+		if start_county_label != null:
+			start_county_label.text += "\n[color=#e08070]領主名と家名を入力してください。[/color]"
 		AudioManager.play_error()
 	else:
 		AudioManager.play_decide()
-		# EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.5), 0.25, 0.5)
 
 func _continue_campaign() -> void:
 	GameState.load_game()
@@ -446,10 +446,12 @@ func _resolve_pending_event(choice: String) -> void:
 func _save() -> void:
 	if NetworkSession.mode == "client": return
 	if GameState.save_game():
-		log_label.text = "[color=#d5b46a]年代記をこの端末に保存しました。[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
+		if log_label != null:
+			log_label.text = "[color=#d5b46a]年代記をこの端末に保存しました。[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
 		AudioManager.play_save()
 	else:
-		log_label.text = "[color=#e08070]年代記を保存できませんでした。[/color]"
+		if log_label != null:
+			log_label.text = "[color=#e08070]年代記を保存できませんでした。[/color]"
 		AudioManager.play_error()
 
 func _load() -> void:
@@ -463,7 +465,8 @@ func _load() -> void:
 
 func _invest_selected_county() -> void:
 	if not _submit_command({"type":"invest","county_id":map_view.selected_county}):
-		log_label.text = "[color=#e08070]この領地を開発できません。[/color]"
+		if log_label != null:
+			log_label.text = "[color=#e08070]この領地を開発できません。[/color]"
 		AudioManager.play_error()
 	else:
 		AudioManager.play_coin()
