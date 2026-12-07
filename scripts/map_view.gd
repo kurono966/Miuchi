@@ -12,7 +12,7 @@ var map_font: Font
 var display_layer := "political"
 
 func _ready() -> void:
-	map_font = load("res://fonts/NotoSansJP-Subset.ttf")
+	map_font = load("res://fonts/NotoSansJP-Regular.otf")
 
 func _draw() -> void:
 	var bounds := Rect2(Vector2(24, 26), size - Vector2(48, 52))

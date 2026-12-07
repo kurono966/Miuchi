@@ -46,7 +46,7 @@ var governance_button: Button
 
 func _ready() -> void:
 	var ui_theme := Theme.new()
-	ui_theme.default_font = load("res://fonts/NotoSansJP-Subset.ttf")
+	ui_theme.default_font = load("res://fonts/NotoSansJP-Regular.otf")
 	ui_theme.default_font_size = 14
 	theme = ui_theme
 	GameState.state_changed.connect(_on_state_changed)
