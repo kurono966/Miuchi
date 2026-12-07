@@ -23,7 +23,7 @@ func _ready() -> void:
 
 # --- 内部: 合成ストリーム生成 -----------------------------------
 func _make_stream(freq: float, duration: float, volume: float, wave_type: int,
-                  attack: float = 0.01, release: float = 0.1) -> AudioStreamGenerator:
+				  attack: float = 0.01, release: float = 0.1) -> AudioStreamGenerator:
 	var stream := AudioStreamGenerator.new()
 	stream.mix_rate = SAMPLE_RATE
 	var frames := int(SAMPLE_RATE * duration)
@@ -56,9 +56,7 @@ func _make_stream(freq: float, duration: float, volume: float, wave_type: int,
 		data[i * 2] = sample
 		data[i * 2 + 1] = sample
 
-	stream.lock()
 	stream.set_data(data)
-	stream.unlock()
 	return stream
 
 # --- 内部: 空いているプレイヤーで再生 ----------------------------
