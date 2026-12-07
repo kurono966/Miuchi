@@ -204,36 +204,41 @@ func _build_game_ui() -> void:
 
 func _refresh() -> void:
 	if not is_node_ready() or not GameState.campaign_started or not game_ui_built: return
-	get_node("VBoxContainer/HBoxContainer/YearLabel").text = "西暦%d年" % GameState.year
+	var year_label_node = get_node("VBoxContainer/HBoxContainer/YearLabel")
+	if year_label_node != null:
+		year_label_node.text = "西暦%d年" % GameState.year
 	var player_realm: Dictionary = GameState.realms.get(GameState.current_realm_id, {})
 	var generation := int(GameState.houses.get(GameState.player_house_id, {}).get("generation", 1))
-	if GameState.campaign_status == "active": campaign_label.text = "安定 %d/70  ·  治安 %d  ·  %d代目" % [int(player_realm.get("stability", 0)), int(player_realm.get("order", 0)), generation]
-	else: campaign_label.text = "年代記は途絶えた"
+	if GameState.campaign_status == "active":
+		if campaign_label != null: campaign_label.text = "安定 %d/70  ·  治安 %d  ·  %d代目" % [int(player_realm.get("stability", 0)), int(player_realm.get("order", 0)), generation]
+	else:
+		if campaign_label != null: campaign_label.text = "年代記は途絶えた"
 	if realm_status_label != null: realm_status_label.text = GameState.governance_summary()
 	if governance_button != null: governance_button.disabled = NetworkSession.mode == "client" and NetworkSession.local_house_id == ""
-	advance_button.disabled = GameState.campaign_status != "active" or NetworkSession.local_ready or (NetworkSession.mode == "client" and NetworkSession.local_house_id == "")
-	advance_button.text = "準備完了  ✓" if NetworkSession.mode != "offline" else "年を進める  ›"
+	if advance_button != null:
+		advance_button.disabled = GameState.campaign_status != "active" or NetworkSession.local_ready or (NetworkSession.mode == "client" and NetworkSession.local_house_id == "")
+		advance_button.text = "準備完了  ✓" if NetworkSession.mode != "offline" else "年を進める  ›"
 	if network_button != null: network_button.text = "切断" if NetworkSession.mode != "offline" else "P2P対戦"
 	map_view.queue_redraw()
 	if layer_option != null: map_view.display_layer = str(layer_option.get_item_metadata(layer_option.selected))
 	var player_gold := int(GameState.realms.get(GameState.current_realm_id, {}).get("treasury", 0))
 	var house_wealth := int(GameState.houses.get(GameState.player_house_id, {}).get("treasury", 0))
 	var player_income := GameState.annual_tax_income(GameState.player_house_id)
-	treasury_label.text = "国庫 %d  ・  家産 %d  /  年収 +%d" % [player_gold, house_wealth, player_income]
+	if treasury_label != null: treasury_label.text = "国庫 %d  ・  家産 %d  /  年収 +%d" % [player_gold, house_wealth, player_income]
 	var county_id: String = map_view.selected_county if map_view.selected_county != "" else "c1"
 	var c: Dictionary = GameState.counties.get(county_id, {})
 	if not c.is_empty():
 		var holder: Dictionary = GameState.people.get(str(c.holder), {})
 		var holder_house: Dictionary = GameState.houses.get(str(holder.get("house", "")), {})
-		county_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %s\n%s  /  人口 %s人\n年貢 %d金貨  ·  要塞 %d  ·  開発度 %d" % [c.name, holder.get("name", "領主なし"), holder_house.get("name", "無所属"), c.site, _number(c.population), c.income, c.fort, c.development]
+		if county_label != null: county_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %s\n%s  /  人口 %s人\n年貢 %d金貨  ·  要塞 %d  ·  開発度 %d" % [c.name, holder.get("name", "領主なし"), holder_house.get("name", "無所属"), c.site, _number(c.population), c.income, c.fort, c.development]
 		invest_button.disabled = str(holder.get("house", "")) != GameState.player_house_id or player_gold < GameState.DEVELOPMENT_COST or int(c.development) >= GameState.MAX_DEVELOPMENT
-		invest_button.text = "開発度の上限に達しました" if int(c.development) >= GameState.MAX_DEVELOPMENT else "領地を開発（%d金貨）" % GameState.DEVELOPMENT_COST
+		if invest_button != null: invest_button.text = "開発度の上限に達しました" if int(c.development) >= GameState.MAX_DEVELOPMENT else "領地を開発（%d金貨）" % GameState.DEVELOPMENT_COST
 	var selected: Dictionary = GameState.people.get(GameState.selected_person, {})
 	if not selected.is_empty():
 		var house: Dictionary = GameState.houses.get(selected.house, {})
 		var marital_status := "配偶者：%s" % _person_name(str(selected.spouse)) if str(selected.spouse) != "" else "配偶者なし"
-		info_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %d歳%s\n%s\n%s\n[color=#d5b46a]%s[/color]" % [selected.name, house.get("name", ""), selected.age, "  ·  故人" if not selected.alive else "", selected.traits, marital_status, GameState.person_status_text(GameState.selected_person)]
-		family_label.text = _family_text(GameState.selected_person)
+		if info_label != null: info_label.text = "[font_size=17][color=#e8e1d1]%s[/color][/font_size]\n[color=#d5b46a]%s[/color]  ·  %d歳%s\n%s\n%s\n[color=#d5b46a]%s[/color]" % [selected.name, house.get("name", ""), selected.age, "  ·  故人" if not selected.alive else "", selected.traits, marital_status, GameState.person_status_text(GameState.selected_person)]
+		if family_label != null: family_label.text = _family_text(GameState.selected_person)
 		marriage_option.clear()
 		var candidates := GameState.marriage_candidates_for(GameState.selected_person)
 		for candidate_id in candidates:
@@ -259,13 +264,13 @@ func _refresh() -> void:
 			diplomacy_target.add_item(str(GameState.houses[house_id].name)); diplomacy_target.set_item_metadata(diplomacy_target.item_count - 1, str(house_id))
 		if diplomacy_target.item_count > 0: diplomacy_target.select(0)
 		var target_id := str(diplomacy_target.get_item_metadata(diplomacy_target.selected)) if diplomacy_target.item_count > 0 else ""
-		army_label.text = "常備兵 %d人　・　軍の位置：%s" % [int(GameState.houses[GameState.player_house_id].get("levies", 0)), GameState.counties.get(str(GameState.houses[GameState.player_house_id].get("army_location", "")), {}).get("name", "不明")]
+		if army_label != null: army_label.text = "常備兵 %d人　・　軍の位置：%s" % [int(GameState.houses[GameState.player_house_id].get("levies", 0)), GameState.counties.get(str(GameState.houses[GameState.player_house_id].get("army_location", "")), {}).get("name", "不明")]
 		invasion_button.disabled = not _can_invade(map_view.selected_county)
 		var army_location := str(GameState.houses[GameState.player_house_id].get("army_location", ""))
 		move_army_button.disabled = not GameState.COUNTY_NEIGHBORS.get(army_location, []).has(map_view.selected_county) or GameState.house_of(str(GameState.counties.get(map_view.selected_county, {}).get("holder", ""))) != GameState.player_house_id
-	log_label.text = "[color=#d5b46a]年代記[/color]     " + "     ·     ".join(GameState.log.slice(0, 3))
-	save_button.text = "年代記を保存"
-	save_button.disabled = NetworkSession.mode == "client"
+	if log_label != null: log_label.text = "[color=#d5b46a]年代記[/color]     " + "     ·     ".join(GameState.log.slice(0, 3))
+	if save_button != null: save_button.text = "年代記を保存"
+	if save_button != null: save_button.disabled = NetworkSession.mode == "client"
 	load_button.disabled = NetworkSession.mode != "offline" or not FileAccess.file_exists(GameState.SAVE_PATH)
 	if not GameState.pending_event.is_empty() and event_window == null and NetworkSession.mode != "client": _show_pending_event()
 
@@ -457,7 +462,7 @@ func _save() -> void:
 func _load() -> void:
 	if NetworkSession.mode != "offline": return
 	if not GameState.load_game():
-		log_label.text = "[color=#e08070]読み込める年代記が見つかりません。[/color]"
+		if log_label != null: log_label.text = "[color=#e08070]読み込める年代記が見つかりません。[/color]"
 		AudioManager.play_error()
 	else:
 		_refresh()
