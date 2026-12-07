@@ -346,8 +346,7 @@ func _can_invade(county_id: String) -> bool:
 func _invade_selected_county() -> void:
 	AudioManager.play_battle_start()
 	EffectsManager.flash_screen(self, Color(0.9, 0.4, 0.2), 0.15, 0.7)
-	EffectsManager.shake_screen(self, intensity=12.0, duration=0.35)
-	submit_result := _submit_command({"type":"attack","county_id":map_view.selected_county})
+	var submit_result = _submit_command({"type":"attack","county_id":map_view.selected_county})
 	if submit_result:
 		AudioManager.play_battle_win()
 		EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.5)
