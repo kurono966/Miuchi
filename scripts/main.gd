@@ -43,14 +43,8 @@ var client_answer_input: TextEdit
 var network_modal_status: Label
 var realm_status_label: Label
 var governance_button: Button
-var audio_player: AudioStreamPlayer
 
 func _ready() -> void:
-	audio_player = AudioStreamPlayer.new()
-	audio_player.bus = "Master"
-	add_child(audio_player)
-	GameState.sound_requested.connect(_play_sound_effect)
-	GameState.ui_flash_requested.connect(_flash_ui)
 	var ui_theme := Theme.new()
 	ui_theme.default_font = load("res://fonts/NotoSansJP-Regular.otf")
 	ui_theme.default_font_size = 14
@@ -160,7 +154,7 @@ func _build_game_ui() -> void:
 	save_button = _button("年代記を保存"); save_button.pressed.connect(_save); header.add_child(save_button)
 	load_button = _button("年代記を読込"); load_button.pressed.connect(_load); header.add_child(load_button)
 	network_button = _button("P2P対戦"); network_button.pressed.connect(_show_host_window); header.add_child(network_button)
-	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): NetworkSession.mark_ready(); _flash_ui(advance_button, Color("#fff7cc"), 0.3)); header.add_child(advance_button)
+	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): NetworkSession.mark_ready()); header.add_child(advance_button)
 	var body := HBoxContainer.new(); body.size_flags_vertical = Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation", 0); root.add_child(body)
 	var map_frame := PanelContainer.new(); map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_theme_stylebox_override("panel", _style("#293133", 0, 0)); body.add_child(map_frame)
 	map_view = MapView.new(); map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_child(map_view); map_view.county_clicked.connect(_on_county_clicked)
@@ -415,7 +409,6 @@ func _show_pending_event() -> void:
 	var default_choice := str(choices[0].id) if not choices.is_empty() else ""
 	event_window.close_requested.connect(func(): _resolve_pending_event(default_choice))
 	event_window.popup_centered()
-	_flash_ui(event_window, Color("#fff7cc"), 0.4)
 
 func _resolve_pending_event(choice: String) -> void:
 	var closing_window := event_window
@@ -429,21 +422,15 @@ func _save() -> void:
 	if NetworkSession.mode == "client": return
 	if GameState.save_game():
 		log_label.text = "[color=#d5b46a]年代記をこの端末に保存しました。[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
-		_play_sound_effect("success")
-		_flash_ui(save_button, Color("#fff7cc"), 0.3)
 	else:
 		log_label.text = "[color=#e08070]年代記を保存できませんでした。[/color]"
-		_play_sound_effect("error")
 
 func _load() -> void:
 	if NetworkSession.mode != "offline": return
 	if not GameState.load_game():
 		log_label.text = "[color=#e08070]読み込める年代記が見つかりません。[/color]"
-		_play_sound_effect("error")
 	else:
 		_refresh()
-		_play_sound_effect("success")
-		_flash_ui(load_button, Color("#fff7cc"), 0.3)
 
 func _invest_selected_county() -> void:
 	if not _submit_command({"type":"invest","county_id":map_view.selected_county}):
@@ -600,7 +587,7 @@ func _configure_code_box(input: TextEdit) -> void:
 	input.add_theme_color_override("font_readonly_color", Color("#e8e1d1"))
 
 func _button(text: String) -> Button:
-	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); b.pressed.connect(func(): _play_sound_effect("button")); return b
+	var b := Button.new(); b.text = text; b.custom_minimum_size = Vector2(120, 42); b.add_theme_color_override("font_color", Color("#e8e1d1")); b.add_theme_stylebox_override("normal", _style("#303a3b", 1, 8)); b.add_theme_stylebox_override("hover", _style("#3b4747", 1, 8)); b.add_theme_stylebox_override("pressed", _style("#4a5045", 1, 8)); return b
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new(); l.text = text; l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", color); return l
@@ -616,14 +603,3 @@ func _style(color: String, border: int, radius: int) -> StyleBoxFlat:
 
 func _number(n: int) -> String:
 	return "%s" % n
-
-func _play_sound_effect(sound_name: String) -> void:
-	return
-
-func _flash_ui(node: Control, color: Color, duration: float) -> void:
-	if node == null or not is_instance_valid(node): return
-	var original_color := node.modulate
-	node.modulate = color
-	var tween := node.create_tween()
-	tween.tween_property(node, "modulate", original_color, duration)
-	tween.tween_callback(tween.kill)

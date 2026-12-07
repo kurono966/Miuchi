@@ -1,8 +1,6 @@
 extends Node
 
 signal state_changed
-signal sound_requested(sound_name: String)
-signal ui_flash_requested(node: Control, color: Color, duration: float)
 
 const SAVE_PATH := "user://crownlands_save.json"
 const DEFAULT_PLAYER_HOUSE_ID := "h1"
@@ -432,7 +430,6 @@ func create_network_player(county_id: String, peer_id: int, ruler_name: String, 
 
 func advance_year() -> void:
 	if not campaign_started or campaign_status != "active": return
-	sound_requested.emit("advance_year")
 	year += 1
 	_collect_taxes()
 	_run_cpu_actions()
@@ -547,7 +544,6 @@ func _pair_key(first: String, second: String) -> String:
 	return "%s|%s" % [pair[0], pair[1]]
 
 func diplomacy_action(target_house: String, action: String) -> bool:
-	sound_requested.emit("diplomacy")
 	return _diplomacy_action(player_house_id, target_house, action)
 
 func _diplomacy_action(actor_house: String, target_house: String, action: String) -> bool:
@@ -607,7 +603,6 @@ func _declare_war(actor_house: String, target_house: String) -> bool:
 	return true
 
 func attack_county(county_id: String) -> bool:
-	sound_requested.emit("attack")
 	return _attack_county(player_house_id, county_id)
 
 func _attack_county(actor_house: String, county_id: String) -> bool:
@@ -669,7 +664,6 @@ func _process_yearly_event() -> void:
 	owned.sort()
 	var target_id := owned[rng.randi_range(0, owned.size() - 1)] if not owned.is_empty() else ""
 	pending_event = {"id":event_id,"county_id":target_id,"year":year}
-	sound_requested.emit("event")
 	log.push_front("%sが起きた。国の状況と評議会の人材を見て、対応を選ぼう。" % RANDOM_EVENTS[event_id].title)
 
 func event_presentation() -> Dictionary:
