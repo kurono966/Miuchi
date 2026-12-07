@@ -44,14 +44,11 @@ var network_modal_status: Label
 var realm_status_label: Label
 var governance_button: Button
 var audio_player: AudioStreamPlayer
-var audio_tween: Tween
 
 func _ready() -> void:
 	audio_player = AudioStreamPlayer.new()
 	audio_player.bus = "Master"
 	add_child(audio_player)
-	audio_tween = Tween.new()
-	add_child(audio_tween)
 	GameState.sound_requested.connect(_play_sound_effect)
 	GameState.ui_flash_requested.connect(_flash_ui)
 	var ui_theme := Theme.new()
@@ -621,58 +618,12 @@ func _number(n: int) -> String:
 	return "%s" % n
 
 func _play_sound_effect(sound_name: String) -> void:
-	if audio_player == null: return
-	match sound_name:
-		"advance_year":
-			_play_tone(440, 0.15, -10)
-			await get_tree().create_timer(0.08).timeout
-			_play_tone(554, 0.15, -10)
-		"event":
-			_play_tone(330, 0.1, -8)
-			await get_tree().create_timer(0.05).timeout
-			_play_tone(440, 0.2, -8)
-		"diplomacy":
-			_play_tone(523, 0.1, -12)
-			await get_tree().create_timer(0.08).timeout
-			_play_tone(659, 0.1, -12)
-		"attack":
-			_play_tone(220, 0.15, -6)
-			await get_tree().create_timer(0.1).timeout
-			_play_tone(330, 0.15, -6)
-		"button":
-			_play_tone(880, 0.05, -15)
-		"success":
-			_play_tone(523, 0.1, -10)
-			await get_tree().create_timer(0.08).timeout
-			_play_tone(659, 0.1, -10)
-			await get_tree().create_timer(0.08).timeout
-			_play_tone(784, 0.15, -10)
-		"error":
-			_play_tone(330, 0.1, -8)
-			await get_tree().create_timer(0.08).timeout
-			_play_tone(262, 0.15, -8)
-
-func _play_tone(frequency: float, duration: float, volume_db: float) -> void:
-	var generator := AudioStreamGenerator.new()
-	generator.buffer_length = duration
-	generator.mix_rate = 44100
-	audio_player.stream = generator
-	audio_player.play()
-	await get_tree().process_frame
-	var playback := audio_player.get_stream_playback()
-	var frames := int(duration * generator.mix_rate)
-	var phase := 0.0
-	for i in range(frames):
-		var value := sin(phase) * 0.3
-		var frame := PackedVector2Array([Vector2(value, value)])
-		playback.push_frame(frame)
-		phase += (frequency * TAU) / generator.mix_rate
-	audio_player.stop()
+	return
 
 func _flash_ui(node: Control, color: Color, duration: float) -> void:
 	if node == null or not is_instance_valid(node): return
 	var original_color := node.modulate
 	node.modulate = color
-	audio_tween = node.create_tween()
-	audio_tween.tween_property(node, "modulate", original_color, duration)
-	audio_tween.tween_callback(audio_tween.kill)
+	var tween := node.create_tween()
+	tween.tween_property(node, "modulate", original_color, duration)
+	tween.tween_callback(tween.kill)
