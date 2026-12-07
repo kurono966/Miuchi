@@ -1,21 +1,20 @@
 extends Node
 
-class_name AudioManager
-
 # ----------------------------------------------------------------
 # プロシージャル効果音ジェネレーター（外部音声ファイル不要）
-# AudioStreamGenerator で合成音をリアルタイム生成し再生する。
+# AudioStreamGenerator で合成音をリアルタイム生成し、
+# AudioStreamPlayer プールで再生する。
 # ----------------------------------------------------------------
 
 const SAMPLE_RATE := 44100
 
-var players: Array[AudioStreamGeneratorPlayer] = []
+var players: Array[AudioStreamPlayer] = []
 var next_player_idx := 0
 const PLAYER_POOL_SIZE := 8
 
 func _ready() -> void:
 	for i in range(PLAYER_POOL_SIZE):
-		var p := AudioStreamGeneratorPlayer.new()
+		var p := AudioStreamPlayer.new()
 		var stream := AudioStreamGenerator.new()
 		stream.mix_rate = SAMPLE_RATE
 		p.stream = stream
@@ -64,7 +63,7 @@ func _make_stream(freq: float, duration: float, volume: float, wave_type: int,
 
 # --- 内部: 空いているプレイヤーで再生 ----------------------------
 func _play(stream: AudioStreamGenerator) -> void:
-	var player: AudioStreamGeneratorPlayer = null
+	var player: AudioStreamPlayer = null
 	for i in range(PLAYER_POOL_SIZE):
 		var p := players[(next_player_idx + i) % PLAYER_POOL_SIZE]
 		if not p.is_playing():
