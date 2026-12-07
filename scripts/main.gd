@@ -105,6 +105,7 @@ func _on_start_county_clicked(id: String) -> void:
 	start_map_view.selected_county = id
 	start_map_view.queue_redraw()
 	_refresh_start_county()
+	AudioManager.play_map_select()
 
 func _refresh_start_county() -> void:
 	if start_county_label == null or not GameState.counties.has(start_county_id): return
@@ -118,9 +119,14 @@ func _start_custom_campaign() -> void:
 	var sex := str(ruler_sex_option.get_item_metadata(ruler_sex_option.selected))
 	if not GameState.start_custom_campaign(start_county_id, ruler_name_input.text, house_name_input.text, sex):
 		start_county_label.text += "\n[color=#e08070]領主名と家名を入力してください。[/color]"
+		AudioManager.play_error()
+	else:
+		AudioManager.play_decide()
+		EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.5), 0.25, 0.5)
 
 func _continue_campaign() -> void:
 	GameState.load_game()
+	AudioManager.play_load()
 
 func _clear_screen() -> void:
 	for child in get_children():
@@ -154,7 +160,7 @@ func _build_game_ui() -> void:
 	save_button = _button("年代記を保存"); save_button.pressed.connect(_save); header.add_child(save_button)
 	load_button = _button("年代記を読込"); load_button.pressed.connect(_load); header.add_child(load_button)
 	network_button = _button("P2P対戦"); network_button.pressed.connect(_show_host_window); header.add_child(network_button)
-	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): NetworkSession.mark_ready()); header.add_child(advance_button)
+	advance_button = _button("年を進める  ›"); advance_button.add_theme_color_override("font_color", GOLD); advance_button.pressed.connect(func(): AudioManager.play_year_pass(); NetworkSession.mark_ready()); header.add_child(advance_button)
 	var body := HBoxContainer.new(); body.size_flags_vertical = Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation", 0); root.add_child(body)
 	var map_frame := PanelContainer.new(); map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_theme_stylebox_override("panel", _style("#293133", 0, 0)); body.add_child(map_frame)
 	map_view = MapView.new(); map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL; map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL; map_frame.add_child(map_view); map_view.county_clicked.connect(_on_county_clicked)
@@ -288,6 +294,7 @@ func _person_name(id: String) -> String:
 
 func _on_county_clicked(id: String) -> void:
 	map_view.selected_county = id; _refresh()
+	AudioManager.play_map_select()
 
 func _on_layer_selected(index: int) -> void:
 	map_view.display_layer = str(layer_option.get_item_metadata(index))
@@ -295,12 +302,15 @@ func _on_layer_selected(index: int) -> void:
 
 func _move_army_to_selected() -> void:
 	_submit_command({"type":"move_army","county_id":map_view.selected_county})
+	AudioManager.play_select_change()
+	EffectsManager.pulse_button(move_army_button)
 
 func _set_inheritance() -> void:
 	if inheritance_option.selected < 0: return
 	var law := str(inheritance_option.get_item_metadata(inheritance_option.selected))
 	var heir_id := str(heir_option.get_item_metadata(heir_option.selected)) if heir_option.item_count > 0 else ""
 	_submit_command({"type":"inheritance","law":law,"heir_id":heir_id})
+	AudioManager.play_decide()
 
 func _selected_diplomacy_house() -> String:
 	if diplomacy_target == null or diplomacy_target.item_count == 0: return ""
@@ -310,6 +320,7 @@ func _selected_diplomacy_house() -> String:
 func _diplomacy(action: String) -> void:
 	var target := _selected_diplomacy_house()
 	if target != "": _submit_command({"type":"diplomacy","target_house":target,"action":action})
+	AudioManager.play_decide()
 
 func _toggle_war() -> void:
 	var target := _selected_diplomacy_house()
@@ -317,8 +328,11 @@ func _toggle_war() -> void:
 	var key := GameState._pair_key(GameState.player_house_id, target)
 	if GameState.wars.has(key):
 		_submit_command({"type":"peace","target_house":target})
+		AudioManager.play_select_change()
 	else:
 		_submit_command({"type":"declare_war","target_house":target})
+		AudioManager.play_battle_start()
+		EffectsManager.flash_screen(self, Color(0.9, 0.3, 0.2), 0.2, 0.6)
 
 func _can_invade(county_id: String) -> bool:
 	if not GameState.counties.has(county_id): return false
@@ -330,7 +344,15 @@ func _can_invade(county_id: String) -> bool:
 	return GameState.house_of(str(GameState.counties.get(army_location, {}).get("holder", ""))) == GameState.player_house_id and GameState.COUNTY_NEIGHBORS.get(army_location, []).has(county_id)
 
 func _invade_selected_county() -> void:
-	_submit_command({"type":"attack","county_id":map_view.selected_county})
+	AudioManager.play_battle_start()
+	EffectsManager.flash_screen(self, Color(0.9, 0.4, 0.2), 0.15, 0.7)
+	EffectsManager.shake_screen(self, intensity=12.0, duration=0.35)
+	submit_result := _submit_command({"type":"attack","county_id":map_view.selected_county})
+	if submit_result:
+		AudioManager.play_battle_win()
+		EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.5)
+	else:
+		AudioManager.play_battle_loss()
 
 func _open_family_tree() -> void:
 	var window := Window.new()
@@ -339,6 +361,7 @@ func _open_family_tree() -> void:
 	window.transient = true
 	window.exclusive = true
 	add_child(window)
+	AudioManager.play_window_open()
 	var layout := VBoxContainer.new(); layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); window.add_child(layout)
 	var heading := _label("%sの家系" % GameState.houses[GameState.player_house_id].name, 20, GOLD); layout.add_child(heading)
 	var tree := Tree.new(); tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tree.size_flags_vertical = Control.SIZE_EXPAND_FILL; tree.hide_root = true; layout.add_child(tree)
@@ -392,6 +415,8 @@ func _show_pending_event() -> void:
 	event_window.transient = true
 	event_window.exclusive = true
 	add_child(event_window)
+	AudioManager.play_event()
+	EffectsManager.flash_screen(self, Color(0.9, 0.8, 0.4), 0.2, 0.4)
 	var layout := VBoxContainer.new(); layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); layout.add_theme_constant_override("separation", 10); event_window.add_child(layout)
 	var heading := _label(str(event_data.title), 22, GOLD); layout.add_child(heading)
 	var description := _rich(); description.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -416,30 +441,39 @@ func _resolve_pending_event(choice: String) -> void:
 	if not _submit_command({"type":"event","choice":choice}):
 		event_window = closing_window
 		return
+	AudioManager.play_decide()
 	if is_instance_valid(closing_window): closing_window.queue_free()
 
 func _save() -> void:
 	if NetworkSession.mode == "client": return
 	if GameState.save_game():
 		log_label.text = "[color=#d5b46a]年代記をこの端末に保存しました。[/color]     " + "     ·     ".join(GameState.log.slice(0, 2))
+		AudioManager.play_save()
 	else:
 		log_label.text = "[color=#e08070]年代記を保存できませんでした。[/color]"
+		AudioManager.play_error()
 
 func _load() -> void:
 	if NetworkSession.mode != "offline": return
 	if not GameState.load_game():
 		log_label.text = "[color=#e08070]読み込める年代記が見つかりません。[/color]"
+		AudioManager.play_error()
 	else:
 		_refresh()
+		AudioManager.play_load()
 
 func _invest_selected_county() -> void:
 	if not _submit_command({"type":"invest","county_id":map_view.selected_county}):
 		log_label.text = "[color=#e08070]この領地を開発できません。[/color]"
+		AudioManager.play_error()
+	else:
+		AudioManager.play_coin()
 
 func _propose_marriage() -> void:
 	if marriage_option.item_count == 0: return
 	var candidate_id := str(marriage_option.get_item_metadata(marriage_option.selected))
 	_submit_command({"type":"marriage","person_id":GameState.selected_person,"candidate_id":candidate_id})
+	AudioManager.play_decide()
 
 func _submit_command(command: Dictionary) -> bool:
 	return NetworkSession.submit_player_command(command)
@@ -528,6 +562,7 @@ func _show_house_selection(counties: Array) -> void:
 func _show_governance_window() -> void:
 	if not GameState.realms.has(GameState.current_realm_id): return
 	var window := Window.new(); window.title = "国政と評議会"; window.size = Vector2i(650, 680); window.transient = true; window.exclusive = true; add_child(window)
+	AudioManager.play_window_open()
 	var box := VBoxContainer.new(); box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); box.add_theme_constant_override("separation", 9); window.add_child(box)
 	var realm: Dictionary = GameState.realms[GameState.current_realm_id]
 	box.add_child(_label("%s  ・  %s" % [realm.name, GameState.governance_summary()], 16, GOLD))

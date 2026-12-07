@@ -18,6 +18,8 @@ config/features=PackedStringArray("4.6")
 
 GameState="*res://scripts/game_state.gd"
 NetworkSession="*res://scripts/network_session.gd"
+AudioManager="*res://scripts/audio_manager.gd"
+EffectsManager="*res://scripts/effects_manager.gd"
 
 [display]
 

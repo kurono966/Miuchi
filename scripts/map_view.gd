@@ -106,8 +106,10 @@ func _gui_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			zoom = minf(zoom + 0.08, 1.35)
 			queue_redraw()
+			AudioManager.play_zoom()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			zoom = maxf(zoom - 0.08, 0.78)
 			queue_redraw()
+			AudioManager.play_zoom()
 	elif event is InputEventMouseMotion and dragging:
 		pan += event.position - last_mouse; last_mouse = event.position; queue_redraw()
