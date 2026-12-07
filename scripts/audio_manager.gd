@@ -38,7 +38,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	for voice in voices:
-		if not voice.active:
+		if not voice.active or voice.playback == null:
 			continue
 		if not voice.player.is_playing():
 			voice.active = false
@@ -80,7 +80,7 @@ var next_voice_idx := 0
 
 # --- 内部: 空いているボイスで再生開始 ----------------------------
 func _start_voice(freq: float, duration: float, volume: float, wave_type: int,
-                  attack: float = 0.01, release: float = 0.1) -> void:
+				  attack: float = 0.01, release: float = 0.1) -> void:
 	var target: SoundVoice = null
 	for i in range(PLAYER_POOL_SIZE):
 		var v := voices[(next_voice_idx + i) % PLAYER_POOL_SIZE]
@@ -103,6 +103,7 @@ func _start_voice(freq: float, duration: float, volume: float, wave_type: int,
 	target.total_frames = int(SAMPLE_RATE * duration)
 	target.active = true
 	target.player.play()
+	target.playback = target.player.get_stream_playback()
 
 # ================================================================
 # 公開 API: 効果音
